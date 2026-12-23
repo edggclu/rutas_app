@@ -7,11 +7,13 @@ import 'infra_providers.dart';
 import 'storage_providers.dart';
 import 'settings_provider.dart';
 
-/// Acciones del técnico (encolan eventos). Lee `undo_seconds` de los
-/// parámetros descargados, nunca un número fijo.
+/// Segundos para deshacer mientras no se han bajado los parámetros: hacer el trabajo no espera a la red.
+const _undoSecondsUntilKnown = 10;
+
+/// Acciones del técnico (encolan eventos). Lee `undo_seconds` de los parámetros descargados.
 final visitActionsProvider = Provider<VisitActions>((ref) => VisitActions( // crea las acciones
       ref.watch(outboxRepositoryProvider), // le da la cola
-      () async => (await ref.read(settingsProvider.future)).undoSeconds, // le da cómo leer los segundos de deshacer
+      () async => ref.read(settingsProvider).value?.undoSeconds ?? _undoSecondsUntilKnown, // le da cómo leer los segundos de deshacer
       ref.watch(locationServiceProvider), // le da el servicio de ubicación
       media: ref.watch(mediaRepositoryProvider), // y dónde están las fotos y la firma
     ));

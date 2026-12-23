@@ -9,12 +9,15 @@ import 'package:telyser_app/data/repositories.dart';
 import 'package:telyser_app/domain/api_errors.dart';
 import 'package:telyser_app/domain/events/event_types.dart';
 import 'package:telyser_app/domain/models/app_config.dart';
+import 'package:telyser_app/domain/models/app_settings.dart';
 import 'package:telyser_app/domain/models/enums.dart';
 import 'package:telyser_app/domain/models/models.dart';
 import 'package:telyser_app/domain/models/outgoing.dart';
+import 'package:telyser_app/providers/actions_provider.dart';
 import 'package:telyser_app/providers/infra_providers.dart';
 import 'package:telyser_app/providers/route_providers.dart';
 import 'package:telyser_app/providers/session_provider.dart';
+import 'package:telyser_app/providers/settings_provider.dart';
 import 'package:telyser_app/providers/storage_providers.dart';
 import 'package:telyser_app/providers/sync_providers.dart';
 
@@ -98,6 +101,23 @@ void main() {
     expect(server.days, greaterThan(before));
     expect(status(), VisitStatus.enRoute);
     expect(c.read(syncSummaryProvider).isEmpty, isTrue);
+  });
+
+  test('si los ajustes todavía no bajan, salir y llegar no se quedan esperando', () async {
+    final never = Completer<AppSettings>();
+    final waiting = ProviderContainer(overrides: [
+      initialSessionProvider.overrideWithValue(
+          const Session(token: 'T', user: AppUser(id: 7, name: 'Pedro', phone: '', role: 'tecnico', permissions: []))),
+      databaseFactoryProvider.overrideWithValue((_) => AppDatabase.forTesting(NativeDatabase.memory())),
+      settingsProvider.overrideWith((ref) => never.future),
+    ]);
+    addTearDown(waiting.dispose);
+    addTearDown(() => never.completeError(StateError('fin')));
+    waiting.listen(settingsProvider, (previous, next) {}, onError: (_, __) {});
+    final visit = Visit.fromJson(serverVisit());
+    await waiting.read(visitActionsProvider).departure.goTo(visit).timeout(const Duration(seconds: 1));
+    final row = (await waiting.read(outboxRepositoryProvider).watchAll().first).single;
+    expect(row.graceUntilUtc!.difference(row.occurredAtUtc).inSeconds, 10);
   });
 
   test('sin señal se ve en la pantalla y queda por enviar; al volver, se manda', () async {

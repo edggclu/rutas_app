@@ -35,6 +35,7 @@ class SyncService {
     required Future<bool> Function() onWifi,
     required Future<String?> Function(String path) shrinkPhoto,
     DateTime Function()? now,
+    this.wifiTimeout = const Duration(seconds: 3),
   })  : _outbox = outbox,
         _media = media,
         _remote = remote,
@@ -48,6 +49,7 @@ class SyncService {
   final Future<bool> Function() _onWifi;
   final Future<String?> Function(String path) _shrinkPhoto;
   final DateTime Function() _now;
+  final Duration wifiTimeout; // cuánto se espera a que el teléfono diga qué red usa
 
   /// Cuánto se guarda en el teléfono lo que ya se envió (el resumen de una visita sale de ahí).
   static const keepSent = Duration(days: 7);
@@ -66,7 +68,7 @@ class SyncService {
       while (await _sendBatch()) {
         changed = true;
       }
-      await _uploadAll(includeVideos: videosWithMobileData || await _onWifi());
+      await _uploadAll(includeVideos: videosWithMobileData || await _hasWifi());
       final limit = _now().subtract(keepSent);
       await _outbox.purge(limit);
       await _media.purge(limit);
@@ -79,6 +81,9 @@ class SyncService {
       return SyncOutcome(SyncStop.retry, changed: changed);
     }
   }
+
+  /// Si el teléfono no contesta, los videos esperan y lo demás se manda igual.
+  Future<bool> _hasWifi() => Future.sync(_onWifi).timeout(wifiTimeout, onTimeout: () => false).catchError((Object _) => false);
 
   /// Un lote de acciones. false = no había nada que mandar.
   Future<bool> _sendBatch() async {

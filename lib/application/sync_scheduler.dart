@@ -66,7 +66,7 @@ class SyncScheduler {
     try {
       do {
         _again = false;
-        final outcome = await _run();
+        final outcome = await _runSafely();
         if (_disposed) return;
         if (outcome.changed) _onChanged();
         await _plan(outcome.stop);
@@ -74,6 +74,15 @@ class SyncScheduler {
       } while (_again);
     } finally {
       _busy = false;
+    }
+  }
+
+  /// Un error que nadie esperaba (la base ocupada, un archivo dañado) cuenta como falla: se intenta después.
+  Future<SyncOutcome> _runSafely() async {
+    try {
+      return await _run();
+    } catch (_) {
+      return const SyncOutcome(SyncStop.retry);
     }
   }
 

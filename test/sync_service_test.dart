@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -185,6 +186,20 @@ void main() {
   });
 
   group('fotos, videos y firma', () {
+    test('si el teléfono no dice qué red usa, lo demás se manda igual y el video espera', () async {
+      for (final broken in <Future<bool> Function()>[() => Completer<bool>().future, () => Future.error(StateError('sin permiso'))]) {
+        final stuck = SyncService(
+            outbox: outbox, media: media, remote: server, onWifi: broken, shrinkPhoto: shrinkPhoto, now: () => now, wifiTimeout: const Duration(milliseconds: 20));
+        await act('arrived');
+        await media.addVideo(visitId: 7, sourcePath: (await photoFile('v.mp4')).path, kind: MediaKind.cablingVideo);
+        await media.addPhoto(visitId: 7, sourcePath: (await photoFile()).path);
+        final r = await stuck.run().timeout(const Duration(seconds: 2));
+        expect(r.stop, SyncStop.done);
+      }
+      expect(server.events, hasLength(2));
+      expect(server.uploads.map((u) => u.kind), ['progress', 'progress']);
+    });
+
     test('se suben después de las acciones, con la hora en que se tomaron', () async {
       final id = await media.addPhoto(visitId: 7, sourcePath: (await photoFile()).path);
       now = now.add(const Duration(hours: 1));

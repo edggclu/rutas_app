@@ -39,6 +39,16 @@ void main() {
         expect(seen, [SyncStatus.sending, SyncStatus.idle]);
       }));
 
+  test('un error inesperado no lo deja atorado: espera y lo intenta otra vez', () => fakeAsync((t) {
+        outcome = () => runs == 1 ? throw StateError('la base estaba ocupada') : const SyncOutcome(SyncStop.done);
+        build().poke();
+        t.flushMicrotasks();
+        expect(seen, [SyncStatus.sending, SyncStatus.waiting]);
+        t.elapse(const Duration(seconds: 6));
+        expect(runs, 2);
+        expect(seen.last, SyncStatus.idle);
+      }));
+
   test('cuando termina el tiempo para deshacer, envía solo', () => fakeAsync((t) {
         final s = SyncScheduler(
           run: () async {

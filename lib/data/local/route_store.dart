@@ -34,8 +34,12 @@ class RouteStore {
             )
         ]);
       });
+      await _db.into(_db.settingsKv).insertOnConflictUpdate( // aunque el día venga vacío, ya se sabe cuál es
+          SettingsKvCompanion.insert(key: _dateKey, value: jsonEncode(date)));
     });
   }
+
+  static const _dateKey = 'my_day_date'; // de qué día es lo guardado
 
   /// null si no hay nada guardado para esa fecha (formato YYYY-MM-DD).
   Future<DayRoute?> loadDay(String date) async {
@@ -43,11 +47,14 @@ class RouteStore {
       ..where((v) => v.date.equals(date))
       ..orderBy([(v) => OrderingTerm.asc(v.orderInRoute)])
     ).get();
-    if(rows.isEmpty) return null;
+    if (rows.isEmpty) {
+      final saved = await (_db.select(_db.settingsKv)..where((s) => s.key.equals(_dateKey))).getSingleOrNull();
+      if (saved == null || jsonDecode(saved.value) != date) return null;
+    }
     return DayRoute.fromJson({
       'date': date,
       'visits': [for (final r in rows) jsonDecode(r.json)],
-    });
+    }, savedCopy: true);
   }
 
 }

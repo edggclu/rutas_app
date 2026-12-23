@@ -10,7 +10,7 @@ import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/slide_to_confirm.dart';
 import '../../closing/blocked_screen.dart';
 import '../../closing/continue_screen.dart';
-import '../../closing/finish_sheet.dart';
+import '../../closing/finish_screen.dart';
 import '../../closing/not_finished_sheet.dart';
 import '../../shared/run_undoable.dart';
 
@@ -31,41 +31,30 @@ class _CloseBarState extends ConsumerState<CloseBar> { // el estado de la barra
 
   int get _id => widget.visitId; // atajo al id de la visita
 
-  /// Desliza "Terminé el trabajo": si hubo extras, primero los confirma el contacto.
+  /// Desliza "Terminé el trabajo": si hay algo que confirmar (extras, material, foto o quién recibe)
+  /// abre su pantalla; si no, cierra directo.
   Future<void> _finish() async { // se ejecuta al completar el deslizamiento
-    final events = ref.read(visitEventsProvider).value ?? const <VisitEvent>[]; // las acciones de la cola
-    final extras = extrasOf(events, _id); // extras de esta visita
-    if (extras.isEmpty) { // sin extras no hay nada que confirmar
-      await _doFinish(); // cierra directo
-      return; // termina
-    }
     final visit = ref.read(visitByIdProvider(_id)); // la visita actual
-    final who = await showFinishSheet( // muestra la hoja de confirmación
-      context, // sobre esta pantalla
-      extras: extras, // los extras
-      contactName: visit?.place.contact?.name, // nombre del contacto autorizado, como ayuda
+    if (visit == null) return; // sin visita no hay nada que hacer
+    final events = ref.read(visitEventsProvider).value ?? const <VisitEvent>[]; // las acciones de la cola
+    final needsForm = finishNeedsForm( // ¿hay algo que preguntar?
+      conformity: visit.job.conformity, // firma, nombre o nada
+      requiresFinalPhoto: visit.job.requiresFinalPhoto, // foto de cómo quedó
+      hasExtras: extrasOf(events, _id).isNotEmpty, // extras por confirmar
+      hasMaterials: visit.checklist.materials.isNotEmpty, // material de la lista
     );
-    if (!mounted) return; // si ya cerró la pantalla, termina
-    if (who == null) { // el técnico canceló
-      _finishKey.currentState?.reset(); // regresa el deslizable
+    if (!needsForm) {
+      await runUndoable( // guarda, cierra y muestra la barra
+        context, ref, // dónde mostrar los avisos
+        action: (a) => a.closing.finish(visitId: _id), // el área de cierre
+        message: 'Marcaste Terminé el trabajo', // texto de la barra
+        after: AfterSave.popToRoot, // vuelve a Mi día
+        onError: () => _finishKey.currentState?.reset(), // regresa el deslizable
+      );
       return; // termina
     }
-    await _doFinish(who); // cierra con la confirmación
-  }
-
-  /// Guarda el cierre en la cola y regresa a Mi día.
-  Future<void> _doFinish([FinishConfirmation? who]) async { // who = quién confirmó los extras (null si no hubo)
-    await runUndoable( // guarda, cierra y muestra la barra
-      context, ref, // dónde mostrar los avisos
-      action: (a) => a.closing.finish( // el área de cierre
-        visitId: _id, // visita
-        confirmedBy: who?.name, // quién confirmó los extras
-        confirmedRole: who?.role, // su cargo
-      ),
-      message: 'Marcaste Terminé el trabajo', // texto de la barra
-      after: AfterSave.popToRoot, // vuelve a Mi día
-      onError: () => _finishKey.currentState?.reset(), // regresa el deslizable
-    );
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FinishScreen(visit: visit))); // y espera a que se cierre
+    if (mounted) _finishKey.currentState?.reset(); // si regresó sin terminar, regresa el deslizable
   }
 
   /// Desliza "No lo terminé": pregunta cuál de las dos opciones y abre su pantalla.
@@ -115,7 +104,7 @@ class _CloseBarState extends ConsumerState<CloseBar> { // el estado de la barra
             enabled: canFinish, // deshabilitado si falta la garantía
             color: AppColors.ok, // verde
             label: 'Desliza: Terminé el trabajo', // texto
-            onConfirmed: _finish, // al completarlo, cierra (con confirmación si hubo extras)
+            onConfirmed: _finish, // al completarlo, cierra (o pregunta lo que falte)
           ),
           const SizedBox(height: 8), // espacio vertical
           SlideToConfirm( // el deslizable chico

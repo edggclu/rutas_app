@@ -40,11 +40,11 @@ class MockAuthRepository implements AuthRepository { // el login de prueba
   String? _current; // archivo de sesión del usuario que tiene la sesión abierta
 
   @override
-  Future<Session> login(String username, String password) async { // devuelve la sesión o lanza error
+  Future<Session> login(String username, String password, {String? code}) async { // devuelve la sesión o lanza error
     await Future<void>.delayed(const Duration(milliseconds: 400)); // simula la espera de la red
     final user = _mockUsers[username.trim().toLowerCase()]; // busca el usuario (sin importar mayúsculas)
     if (user == null || (_changed[user.session] ?? user.password) != password) { // no existe o la contraseña no coincide
-      throw Exception('credenciales incorrectas'); // la pantalla muestra "Usuario o contraseña incorrectos"
+      throw const InvalidLoginException('Usuario o contraseña incorrectos');
     }
     _current = user.session;
     final data = await _loadJson(user.session); // lee la sesión de ese usuario
@@ -220,7 +220,7 @@ class MockNotificationsRepository implements NotificationsRepository {
   }
 
   @override
-  Future<void> markRead(List<int> ids) async {
+  Future<void> markRead(List<String> ids) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final list = await _load();
     for (var i = 0; i < list.length; i++) {

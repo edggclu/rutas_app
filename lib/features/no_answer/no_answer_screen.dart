@@ -134,7 +134,7 @@ class NoAnswerScreen extends ConsumerWidget {
                 const SizedBox(height: 8), 
                 // boton de llamar a la oficina
                 OutlinedButton( 
-                  onPressed: () => _callOffice(context, ref, visit, settings.officePhone), 
+                  onPressed: settings.officePhone.isEmpty ? null : () => _callOffice(context, ref, visit, settings.officePhone), 
                   child: const Text('Llamar a la oficina'), 
                 ),
                 // si el lugar no tiene teléfono de contacto
@@ -230,12 +230,12 @@ class _RequirementsCard extends StatelessWidget {
             style: TextStyle(fontWeight: FontWeight.w700), // negritas
           ),
           const SizedBox(height: 8), // espacio vertical
-          _RequirementRow( // primer requisito
+          if (status.clientContactsNeeded > 0) _RequirementRow( // primer requisito (si hay a quién llamar)
             label: 'Contactar al cliente', // texto
             detail: '${status.clientContacts}/${status.clientContactsNeeded}', // ej. "0/1"
             done: status.clientOk, // ¿cumplido?
           ),
-          _RequirementRow( // segundo requisito
+          if (status.officeCallsNeeded > 0) _RequirementRow( // segundo requisito (si hay teléfono de la oficina)
             label: 'Llamar a la oficina', // texto
             detail: '${status.officeCalls}/${status.officeCallsNeeded}', // ej. "1/1"
             done: status.officeOk, // ¿cumplido?

@@ -55,14 +55,13 @@ class SiteScreen extends ConsumerWidget { // widget que puede leer providers
                 const SizedBox(height: 16), // espacio vertical
                 PhotosSection(visitId: visitId), // fotos de avance
                 const SizedBox(height: 16), // espacio vertical
-                ExtrasSection(visit: visit), // extras y solicitudes
-                if (!visit.responsible) ...[ // si es acompañante (no responsable)
-                  const SizedBox(height: 16), // espacio vertical
+                if (visit.responsible) // solo el responsable registra extras y solicitudes
+                  ExtrasSection(visit: visit)
+                else // la oficina se la dio a otra persona mientras estaba en esta pantalla
                   const AlertBox( // aviso
                     title: 'Eres acompañante', // título
                     body: 'Puedes subir fotos. El responsable cierra la visita.', // texto
                   ),
-                ],
               ],
             ),
           ),

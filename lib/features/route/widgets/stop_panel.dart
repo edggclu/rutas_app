@@ -81,7 +81,7 @@ class _Content extends StatelessWidget {
     final minutes = index >= 0 ? plan.legMinutes(index, panel.path) : null; // solo con la ruta por calles
     final scheduled = stop.scheduledAt;
     final canNavigate = isActive ? stop.status == VisitStatus.enRoute : index == 0; // En sitio ya no navega
-    final canStartHere = !isActive && index > 0;
+    final canStartHere = !isActive && index > 0 && stop.responsible; // la de otro no se puede elegir para empezar
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -138,11 +138,11 @@ class _Content extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             TierChip(stop.client.tier),
-            if (scheduled != null)
-              Text(
-                'Cita acordada: ${formatClock(scheduled)}',
-                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.rojo),
-              ),
+            Text(
+              scheduled == null ? 'Durante el día' : 'Cita acordada: ${formatClock(scheduled)}',
+              style: TextStyle(
+                  fontSize: 12, fontWeight: FontWeight.w600, color: scheduled == null ? AppColors.gris600 : AppColors.rojo),
+            ),
           ],
         ),
         const SizedBox(height: 12),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:telyser_app/providers/infra_providers.dart';
 import 'package:telyser_app/providers/session_provider.dart';
 
 import '../../../core/theme/app_colors.dart';
@@ -16,7 +17,10 @@ class TaskCard extends ConsumerWidget { // lee la sesión para saber si es ingen
   @override
   Widget build(BuildContext context, WidgetRef ref) { // dibuja la tarjeta
     final summary = job.planSummary; // resumen del plan (null si no hay)
-    final isEngineer = ref.watch(sessionProvider)?.user.isEngineer ?? false;
+    final isEngineer = ref.watch(isDemoProvider) && (ref.watch(sessionProvider)?.user.isEngineer ?? false); // el plan todavía no se edita en el piloto
+    final plan = job.plan; // el plan (null si no hay)
+    final hasPlan = plan != null && (plan.notes != null || plan.sketch != null || plan.items.isNotEmpty); // ¿hay algo que ver?
+    final onlyList = hasPlan && plan.notes == null && plan.sketch == null; // solo trae la lista de material
     return AppCard( // la caja compartida
       child: Column( // elementos uno debajo de otro
         crossAxisAlignment: CrossAxisAlignment.start, // alineados a la izquierda
@@ -31,7 +35,7 @@ class TaskCard extends ConsumerWidget { // lee la sesión para saber si es ingen
             const SizedBox(height: 4), // espacio vertical
             Text(summary), // el resumen
           ],
-          if (job.plan != null || isEngineer) ...[ // hay plan, o el ingeniero puede crearlo
+          if (hasPlan || isEngineer) ...[ // hay plan, o el ingeniero puede crearlo
             const SizedBox(height: 6), // espacio vertical
             GestureDetector( // enlace tocable
               onTap: () => Navigator.of(context).push( // abre la pantalla del plan
@@ -40,7 +44,7 @@ class TaskCard extends ConsumerWidget { // lee la sesión para saber si es ingen
                 ),
               ),
               child: Text( // texto del enlace
-                job.plan == null ? 'Crear plan ›' : 'Ver plan completo ›', // texto
+                !hasPlan ? 'Crear plan ›' : onlyList ? 'Ver lista de material ›' : 'Ver plan completo ›', // texto
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.rojo), // rojo
               ),
             ),

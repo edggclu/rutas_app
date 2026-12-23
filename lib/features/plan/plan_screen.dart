@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:telyser_app/providers/infra_providers.dart';
 import 'package:telyser_app/providers/plan_providers.dart';
 import 'package:telyser_app/providers/session_provider.dart';
 
@@ -21,7 +22,7 @@ class PlanScreen extends ConsumerWidget { // lee el plan vigente para verlo al d
   @override
   Widget build(BuildContext context, WidgetRef ref) { // dibuja la pantalla
     final plan = ref.watch(jobPlanProvider(job.id)) ?? job.plan; // el plan vigente (puede ser null)
-    final isEngineer = ref.watch(sessionProvider)?.user.isEngineer ?? false; // solo el ingeniero edita
+    final isEngineer = ref.watch(isDemoProvider) && (ref.watch(sessionProvider)?.user.isEngineer ?? false); // el piloto todavía no lo edita
     return Scaffold( // estructura de la pantalla
       body: Column( // elementos uno debajo de otro
         children: [

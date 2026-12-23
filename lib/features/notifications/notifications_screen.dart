@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/time/time_utils.dart';
 import '../../core/widgets/app_card.dart';
 import '../../core/widgets/app_header.dart';
+import '../../domain/api_errors.dart';
 import '../../domain/models/notification_models.dart';
 import '../../providers/notifications_providers.dart';
 
@@ -40,7 +41,10 @@ class NotificationsScreen extends ConsumerWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('No se pudieron cargar los avisos. Revisa tu conexión.'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(errorText(e, fallback: 'No se pudieron cargar los avisos.'), textAlign: TextAlign.center),
+                  ),
                   const SizedBox(height: 12),
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(minimumSize: const Size(160, 44)),

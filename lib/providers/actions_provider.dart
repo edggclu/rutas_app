@@ -13,6 +13,7 @@ final visitActionsProvider = Provider<VisitActions>((ref) => VisitActions( // cr
       ref.watch(outboxRepositoryProvider), // le da la cola
       () async => (await ref.read(settingsProvider.future)).undoSeconds, // le da cómo leer los segundos de deshacer
       ref.watch(locationServiceProvider), // le da el servicio de ubicación
+      media: ref.watch(mediaRepositoryProvider), // y dónde están las fotos y la firma
     ));
     
 /// Borra lo guardado en el teléfono (cola y fotos). Solo para la demo.

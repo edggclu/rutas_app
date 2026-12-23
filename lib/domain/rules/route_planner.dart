@@ -24,8 +24,8 @@ GeoPoint? pointOf(Visit v) {
   return lat == null || lng == null ? null : GeoPoint(lat, lng);
 }
 
-/// La ruta del día que ve el técnico. El orden ya no lo manda el servidor: lo calcula la app con
-/// el vecino más cercano y el técnico puede elegir con qué visita empezar.
+/// La ruta del día que ve el técnico. El orden lo calcula la app ([dayOrder]) y el técnico puede
+/// elegir con qué visita empezar.
 class RoutePlan {
   const RoutePlan({
     required this.active,
@@ -36,12 +36,15 @@ class RoutePlan {
     required this.suggestedFirstId,
   });
 
-  final List<Visit> active; // la que va En camino o En sitio (ya no se reordena)
+  final List<Visit> active; // la suya que va En camino o En sitio (ya no se reordena)
   final List<Visit> ordered; // las que faltan, en el orden de la ruta
   final List<Visit> done; // las cerradas: ya no cuentan para la ruta
   final GeoPoint? start; // de dónde sale la ruta (donde está el técnico o la oficina)
   final List<double?> legsKm; // km desde el punto anterior a cada visita de [ordered]
   final int? suggestedFirstId; // con cuál empezaría el algoritmo, sin importar lo que se eligió
+
+  /// La siguiente visita que le toca marcar. Las que solo acompaña las marca su responsable.
+  Visit? get next => ordered.where((v) => v.responsible).firstOrNull;
 
   /// Todas las visitas en el orden en que se muestran: la activa, las que faltan y las cerradas.
   List<Visit> get all => [...active, ...ordered, ...done];
@@ -105,12 +108,28 @@ List<Visit> nearestNeighborOrder(List<Visit> pending, {GeoPoint? start, int? fir
   return [...out, ...unlocated];
 }
 
+/// El orden sugerido del día: primero las visitas con hora, de la más temprana a la más tarde, y
+/// después las de «durante el día», de cercana en cercana. Si el técnico eligió con cuál empezar
+/// ([firstId]), esa va primero y las demás conservan su orden.
+List<Visit> dayOrder(List<Visit> pending, {GeoPoint? start, int? firstId}) {
+  final first = firstId == null ? null : pending.where((v) => v.id == firstId).firstOrNull;
+  final rest = [for (final v in pending) if (v.id != first?.id) v];
+  final timed = [for (final v in rest) if (v.scheduledAt != null) v]
+    ..sort((a, b) => a.scheduledAt!.compareTo(b.scheduledAt!));
+  final anyTime = [for (final v in rest) if (v.scheduledAt == null) v];
+  final fixed = [if (first != null) first, ...timed];
+  final from = fixed.map(pointOf).nonNulls.lastOrNull ?? start; // de donde termina la última con hora
+  return [...fixed, ...nearestNeighborOrder(anyTime, start: from)];
+}
+
 /// Arma la ruta a partir de las visitas ya con su estado (`applyEvents`). Las cerradas no entran
 /// en el cálculo; el punto de salida es la visita activa, la última que se cerró o la oficina.
+/// Las visitas que solo acompaña nunca son la activa: las marca su responsable.
 RoutePlan planRoute(List<Visit> visits, {GeoPoint? office, int? firstId}) {
-  final active = [for (final v in visits) if (v.status == VisitStatus.enRoute || v.status == VisitStatus.onSite) v];
+  bool isActive(Visit v) => v.responsible && (v.status == VisitStatus.enRoute || v.status == VisitStatus.onSite);
+  final active = [for (final v in visits) if (isActive(v)) v];
   final done = [for (final v in visits) if (v.status == VisitStatus.done) v];
-  final pending = [for (final v in visits) if (v.status == VisitStatus.pending) v];
+  final pending = [for (final v in visits) if (v.status != VisitStatus.done && !isActive(v)) v];
 
   GeoPoint? start;
   if (active.isNotEmpty) {
@@ -120,8 +139,8 @@ RoutePlan planRoute(List<Visit> visits, {GeoPoint? office, int? firstId}) {
   }
   start ??= office;
 
-  final ordered = nearestNeighborOrder(pending, start: start, firstId: firstId);
-  final suggested = nearestNeighborOrder(pending, start: start);
+  final ordered = dayOrder(pending, start: start, firstId: firstId);
+  final suggested = dayOrder(pending, start: start);
 
   final legs = <double?>[];
   GeoPoint? from = start;

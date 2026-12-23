@@ -15,7 +15,7 @@ import 'package:telyser_app/providers/storage_providers.dart';
 /// Login falso: "pedro" es el usuario 7 y cualquier otro es el 2.
 class _FakeAuth implements AuthRepository {
   @override
-  Future<Session> login(String username, String password) async => Session(
+  Future<Session> login(String username, String password, {String? code}) async => Session(
         token: 't',
         user: AppUser(
           id: username == 'pedro' ? 7 : 2,

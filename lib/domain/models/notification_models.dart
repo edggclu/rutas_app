@@ -27,7 +27,7 @@ class AppNotification {
     this.visitId,
   });
 
-  final int id;
+  final String id; // el servidor usa ids de texto
   final NoticeType type;
   final String title;
   final String body;
@@ -46,7 +46,7 @@ class AppNotification {
       );
 
   factory AppNotification.fromJson(Map<String, dynamic> j) => AppNotification(
-        id: readInt(j, 'id') ?? 0,
+        id: '${j['id'] ?? ''}', // texto; los datos de prueba traen números
         type: NoticeType.parse(readString(j, 'type')),
         title: readString(j, 'title') ?? '',
         body: readString(j, 'body') ?? '',

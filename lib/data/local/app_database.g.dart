@@ -1253,9 +1253,39 @@ class $MediaQueueTable extends MediaQueue
   late final GeneratedColumn<DateTime> createdAtUtc = GeneratedColumn<DateTime>(
       'created_at_utc', aliasedName, false,
       type: DriftSqlType.dateTime, requiredDuringInsert: true);
+  static const VerificationMeta _eventUuidMeta =
+      const VerificationMeta('eventUuid');
   @override
-  List<GeneratedColumn> get $columns =>
-      [uuid, visitId, kind, localPath, wifiOnly, state, createdAtUtc];
+  late final GeneratedColumn<String> eventUuid = GeneratedColumn<String>(
+      'event_uuid', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _attemptsMeta =
+      const VerificationMeta('attempts');
+  @override
+  late final GeneratedColumn<int> attempts = GeneratedColumn<int>(
+      'attempts', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
+  static const VerificationMeta _lastErrorMeta =
+      const VerificationMeta('lastError');
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+      'last_error', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  @override
+  List<GeneratedColumn> get $columns => [
+        uuid,
+        visitId,
+        kind,
+        localPath,
+        wifiOnly,
+        state,
+        createdAtUtc,
+        eventUuid,
+        attempts,
+        lastError
+      ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -1306,6 +1336,18 @@ class $MediaQueueTable extends MediaQueue
     } else if (isInserting) {
       context.missing(_createdAtUtcMeta);
     }
+    if (data.containsKey('event_uuid')) {
+      context.handle(_eventUuidMeta,
+          eventUuid.isAcceptableOrUnknown(data['event_uuid']!, _eventUuidMeta));
+    }
+    if (data.containsKey('attempts')) {
+      context.handle(_attemptsMeta,
+          attempts.isAcceptableOrUnknown(data['attempts']!, _attemptsMeta));
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(_lastErrorMeta,
+          lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta));
+    }
     return context;
   }
 
@@ -1329,6 +1371,12 @@ class $MediaQueueTable extends MediaQueue
           .read(DriftSqlType.string, data['${effectivePrefix}state'])!,
       createdAtUtc: attachedDatabase.typeMapping.read(
           DriftSqlType.dateTime, data['${effectivePrefix}created_at_utc'])!,
+      eventUuid: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}event_uuid']),
+      attempts: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}attempts'])!,
+      lastError: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}last_error']),
     );
   }
 
@@ -1346,6 +1394,9 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
   final bool wifiOnly;
   final String state;
   final DateTime createdAtUtc;
+  final String? eventUuid;
+  final int attempts;
+  final String? lastError;
   const MediaQueueData(
       {required this.uuid,
       required this.visitId,
@@ -1353,7 +1404,10 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
       required this.localPath,
       required this.wifiOnly,
       required this.state,
-      required this.createdAtUtc});
+      required this.createdAtUtc,
+      this.eventUuid,
+      required this.attempts,
+      this.lastError});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -1364,6 +1418,13 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
     map['wifi_only'] = Variable<bool>(wifiOnly);
     map['state'] = Variable<String>(state);
     map['created_at_utc'] = Variable<DateTime>(createdAtUtc);
+    if (!nullToAbsent || eventUuid != null) {
+      map['event_uuid'] = Variable<String>(eventUuid);
+    }
+    map['attempts'] = Variable<int>(attempts);
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
     return map;
   }
 
@@ -1376,6 +1437,13 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
       wifiOnly: Value(wifiOnly),
       state: Value(state),
       createdAtUtc: Value(createdAtUtc),
+      eventUuid: eventUuid == null && nullToAbsent
+          ? const Value.absent()
+          : Value(eventUuid),
+      attempts: Value(attempts),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
     );
   }
 
@@ -1390,6 +1458,9 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
       wifiOnly: serializer.fromJson<bool>(json['wifiOnly']),
       state: serializer.fromJson<String>(json['state']),
       createdAtUtc: serializer.fromJson<DateTime>(json['createdAtUtc']),
+      eventUuid: serializer.fromJson<String?>(json['eventUuid']),
+      attempts: serializer.fromJson<int>(json['attempts']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
     );
   }
   @override
@@ -1403,6 +1474,9 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
       'wifiOnly': serializer.toJson<bool>(wifiOnly),
       'state': serializer.toJson<String>(state),
       'createdAtUtc': serializer.toJson<DateTime>(createdAtUtc),
+      'eventUuid': serializer.toJson<String?>(eventUuid),
+      'attempts': serializer.toJson<int>(attempts),
+      'lastError': serializer.toJson<String?>(lastError),
     };
   }
 
@@ -1413,7 +1487,10 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
           String? localPath,
           bool? wifiOnly,
           String? state,
-          DateTime? createdAtUtc}) =>
+          DateTime? createdAtUtc,
+          Value<String?> eventUuid = const Value.absent(),
+          int? attempts,
+          Value<String?> lastError = const Value.absent()}) =>
       MediaQueueData(
         uuid: uuid ?? this.uuid,
         visitId: visitId ?? this.visitId,
@@ -1422,6 +1499,9 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
         wifiOnly: wifiOnly ?? this.wifiOnly,
         state: state ?? this.state,
         createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+        eventUuid: eventUuid.present ? eventUuid.value : this.eventUuid,
+        attempts: attempts ?? this.attempts,
+        lastError: lastError.present ? lastError.value : this.lastError,
       );
   MediaQueueData copyWithCompanion(MediaQueueCompanion data) {
     return MediaQueueData(
@@ -1434,6 +1514,9 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
       createdAtUtc: data.createdAtUtc.present
           ? data.createdAtUtc.value
           : this.createdAtUtc,
+      eventUuid: data.eventUuid.present ? data.eventUuid.value : this.eventUuid,
+      attempts: data.attempts.present ? data.attempts.value : this.attempts,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
     );
   }
 
@@ -1446,14 +1529,17 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
           ..write('localPath: $localPath, ')
           ..write('wifiOnly: $wifiOnly, ')
           ..write('state: $state, ')
-          ..write('createdAtUtc: $createdAtUtc')
+          ..write('createdAtUtc: $createdAtUtc, ')
+          ..write('eventUuid: $eventUuid, ')
+          ..write('attempts: $attempts, ')
+          ..write('lastError: $lastError')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
-      uuid, visitId, kind, localPath, wifiOnly, state, createdAtUtc);
+  int get hashCode => Object.hash(uuid, visitId, kind, localPath, wifiOnly,
+      state, createdAtUtc, eventUuid, attempts, lastError);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1464,7 +1550,10 @@ class MediaQueueData extends DataClass implements Insertable<MediaQueueData> {
           other.localPath == this.localPath &&
           other.wifiOnly == this.wifiOnly &&
           other.state == this.state &&
-          other.createdAtUtc == this.createdAtUtc);
+          other.createdAtUtc == this.createdAtUtc &&
+          other.eventUuid == this.eventUuid &&
+          other.attempts == this.attempts &&
+          other.lastError == this.lastError);
 }
 
 class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
@@ -1475,6 +1564,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
   final Value<bool> wifiOnly;
   final Value<String> state;
   final Value<DateTime> createdAtUtc;
+  final Value<String?> eventUuid;
+  final Value<int> attempts;
+  final Value<String?> lastError;
   final Value<int> rowid;
   const MediaQueueCompanion({
     this.uuid = const Value.absent(),
@@ -1484,6 +1576,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
     this.wifiOnly = const Value.absent(),
     this.state = const Value.absent(),
     this.createdAtUtc = const Value.absent(),
+    this.eventUuid = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.lastError = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MediaQueueCompanion.insert({
@@ -1494,6 +1589,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
     this.wifiOnly = const Value.absent(),
     this.state = const Value.absent(),
     required DateTime createdAtUtc,
+    this.eventUuid = const Value.absent(),
+    this.attempts = const Value.absent(),
+    this.lastError = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : uuid = Value(uuid),
         visitId = Value(visitId),
@@ -1508,6 +1606,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
     Expression<bool>? wifiOnly,
     Expression<String>? state,
     Expression<DateTime>? createdAtUtc,
+    Expression<String>? eventUuid,
+    Expression<int>? attempts,
+    Expression<String>? lastError,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1518,6 +1619,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
       if (wifiOnly != null) 'wifi_only': wifiOnly,
       if (state != null) 'state': state,
       if (createdAtUtc != null) 'created_at_utc': createdAtUtc,
+      if (eventUuid != null) 'event_uuid': eventUuid,
+      if (attempts != null) 'attempts': attempts,
+      if (lastError != null) 'last_error': lastError,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1530,6 +1634,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
       Value<bool>? wifiOnly,
       Value<String>? state,
       Value<DateTime>? createdAtUtc,
+      Value<String?>? eventUuid,
+      Value<int>? attempts,
+      Value<String?>? lastError,
       Value<int>? rowid}) {
     return MediaQueueCompanion(
       uuid: uuid ?? this.uuid,
@@ -1539,6 +1646,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
       wifiOnly: wifiOnly ?? this.wifiOnly,
       state: state ?? this.state,
       createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+      eventUuid: eventUuid ?? this.eventUuid,
+      attempts: attempts ?? this.attempts,
+      lastError: lastError ?? this.lastError,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1567,6 +1677,15 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
     if (createdAtUtc.present) {
       map['created_at_utc'] = Variable<DateTime>(createdAtUtc.value);
     }
+    if (eventUuid.present) {
+      map['event_uuid'] = Variable<String>(eventUuid.value);
+    }
+    if (attempts.present) {
+      map['attempts'] = Variable<int>(attempts.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1583,6 +1702,9 @@ class MediaQueueCompanion extends UpdateCompanion<MediaQueueData> {
           ..write('wifiOnly: $wifiOnly, ')
           ..write('state: $state, ')
           ..write('createdAtUtc: $createdAtUtc, ')
+          ..write('eventUuid: $eventUuid, ')
+          ..write('attempts: $attempts, ')
+          ..write('lastError: $lastError, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2238,6 +2360,9 @@ typedef $$MediaQueueTableCreateCompanionBuilder = MediaQueueCompanion Function({
   Value<bool> wifiOnly,
   Value<String> state,
   required DateTime createdAtUtc,
+  Value<String?> eventUuid,
+  Value<int> attempts,
+  Value<String?> lastError,
   Value<int> rowid,
 });
 typedef $$MediaQueueTableUpdateCompanionBuilder = MediaQueueCompanion Function({
@@ -2248,6 +2373,9 @@ typedef $$MediaQueueTableUpdateCompanionBuilder = MediaQueueCompanion Function({
   Value<bool> wifiOnly,
   Value<String> state,
   Value<DateTime> createdAtUtc,
+  Value<String?> eventUuid,
+  Value<int> attempts,
+  Value<String?> lastError,
   Value<int> rowid,
 });
 
@@ -2280,6 +2408,15 @@ class $$MediaQueueTableFilterComposer
 
   ColumnFilters<DateTime> get createdAtUtc => $composableBuilder(
       column: $table.createdAtUtc, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get eventUuid => $composableBuilder(
+      column: $table.eventUuid, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnFilters(column));
 }
 
 class $$MediaQueueTableOrderingComposer
@@ -2312,6 +2449,15 @@ class $$MediaQueueTableOrderingComposer
   ColumnOrderings<DateTime> get createdAtUtc => $composableBuilder(
       column: $table.createdAtUtc,
       builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get eventUuid => $composableBuilder(
+      column: $table.eventUuid, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get attempts => $composableBuilder(
+      column: $table.attempts, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnOrderings(column));
 }
 
 class $$MediaQueueTableAnnotationComposer
@@ -2343,6 +2489,15 @@ class $$MediaQueueTableAnnotationComposer
 
   GeneratedColumn<DateTime> get createdAtUtc => $composableBuilder(
       column: $table.createdAtUtc, builder: (column) => column);
+
+  GeneratedColumn<String> get eventUuid =>
+      $composableBuilder(column: $table.eventUuid, builder: (column) => column);
+
+  GeneratedColumn<int> get attempts =>
+      $composableBuilder(column: $table.attempts, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
 }
 
 class $$MediaQueueTableTableManager extends RootTableManager<
@@ -2378,6 +2533,9 @@ class $$MediaQueueTableTableManager extends RootTableManager<
             Value<bool> wifiOnly = const Value.absent(),
             Value<String> state = const Value.absent(),
             Value<DateTime> createdAtUtc = const Value.absent(),
+            Value<String?> eventUuid = const Value.absent(),
+            Value<int> attempts = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MediaQueueCompanion(
@@ -2388,6 +2546,9 @@ class $$MediaQueueTableTableManager extends RootTableManager<
             wifiOnly: wifiOnly,
             state: state,
             createdAtUtc: createdAtUtc,
+            eventUuid: eventUuid,
+            attempts: attempts,
+            lastError: lastError,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -2398,6 +2559,9 @@ class $$MediaQueueTableTableManager extends RootTableManager<
             Value<bool> wifiOnly = const Value.absent(),
             Value<String> state = const Value.absent(),
             required DateTime createdAtUtc,
+            Value<String?> eventUuid = const Value.absent(),
+            Value<int> attempts = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MediaQueueCompanion.insert(
@@ -2408,6 +2572,9 @@ class $$MediaQueueTableTableManager extends RootTableManager<
             wifiOnly: wifiOnly,
             state: state,
             createdAtUtc: createdAtUtc,
+            eventUuid: eventUuid,
+            attempts: attempts,
+            lastError: lastError,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0

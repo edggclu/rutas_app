@@ -1,5 +1,6 @@
 import '../events/event_data.dart';
 import '../models/closing_models.dart';
+import '../models/enums.dart';
 import 'visit_state.dart';
 
 export '../models/closing_models.dart';
@@ -15,6 +16,59 @@ bool canSaveWarranty({
     cause != null && // eligió una causa
     failurePhotos > 0 && // tomó al menos una foto de la falla
     (serial.trim().isNotEmpty || serialPhotos > 0); // escribió el serial o fotografió la etiqueta
+
+/// Lo que falta para poder terminar, en el orden en que se pide.
+enum FinishMissing {
+  extrasConfirmation('Falta quién confirma los extras.'),
+  finalPhoto('Falta la foto de cómo quedó.'),
+  receiver('Falta el nombre de quien recibe.'),
+  signature('Falta la firma de quien recibe.');
+
+  const FinishMissing(this.message);
+  final String message;
+}
+
+/// Lo que se llenó en «Terminé el trabajo». Lo que se pide sale del tipo de servicio.
+class FinishForm {
+  const FinishForm({
+    required this.conformity,
+    required this.requiresFinalPhoto,
+    required this.hasExtras,
+    required this.finalPhotos,
+    required this.receivedBy,
+    required this.signed,
+    required this.nobodyReceives,
+    required this.extrasConfirmedBy,
+  });
+
+  final Conformity conformity;
+  final bool requiresFinalPhoto;
+  final bool hasExtras;
+  final int finalPhotos; // fotos de cómo quedó
+  final String receivedBy;
+  final bool signed;
+  final bool nobodyReceives; // no había nadie: se cierra igual y Administración lo ve
+  final String extrasConfirmedBy;
+
+  /// null = ya se puede terminar.
+  FinishMissing? get missing {
+    if (hasExtras && !nobodyReceives && extrasConfirmedBy.trim().isEmpty) return FinishMissing.extrasConfirmation;
+    if (requiresFinalPhoto && finalPhotos == 0) return FinishMissing.finalPhoto;
+    if (conformity == Conformity.none || nobodyReceives) return null;
+    if (receivedBy.trim().isEmpty) return FinishMissing.receiver;
+    if (conformity == Conformity.signature && !signed) return FinishMissing.signature;
+    return null;
+  }
+}
+
+/// ¿Hay algo que preguntar antes de cerrar? Si no, «Terminé» cierra directo.
+bool finishNeedsForm({
+  required Conformity conformity,
+  required bool requiresFinalPhoto,
+  required bool hasExtras,
+  required bool hasMaterials, // la visita tenía lista de material: se dice cuánto se usó
+}) =>
+    conformity != Conformity.none || requiresFinalPhoto || hasExtras || hasMaterials;
 
 /// "Sigo otro día": lo que falta es obligatorio; si tendió cable, también el video.
 bool canContinueTomorrow({

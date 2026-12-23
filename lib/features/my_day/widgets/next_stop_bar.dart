@@ -29,9 +29,9 @@ class NextStopBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final plan = ref.watch(routePlanProvider);
-    if (plan == null || plan.ordered.isEmpty || plan.active.isNotEmpty) return const SizedBox.shrink();
-    final next = plan.ordered.first;
-    final morning = plan.done.isEmpty; // todavía no sale ninguna: es la Salida del día
+    final next = plan?.next; // las que solo acompaña no se marcan
+    if (plan == null || next == null || plan.active.isNotEmpty) return const SizedBox.shrink();
+    final morning = !plan.done.any((v) => v.responsible); // todavía no sale ninguna: es la Salida del día
 
     return Container(
       color: Colors.white,

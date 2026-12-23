@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -7,6 +5,7 @@ import '../domain/models/geo_point.dart';
 import '../domain/models/models.dart';
 import '../domain/models/media_item.dart';
 import '../domain/models/event_models.dart';
+import '../domain/models/payload.dart';
 import '../domain/rules/missing_items.dart';
 import '../domain/rules/route_planner.dart';
 import '../domain/rules/visit_state.dart';
@@ -37,11 +36,12 @@ final myDayBaseProvider = FutureProvider<DayRoute>((ref) async { // se calcula u
 final visitEventsProvider = StreamProvider<List<VisitEvent>>((ref) { // se actualiza cada vez que cambia la cola
   return ref.watch(outboxRepositoryProvider).watchAll().map((rows) => [ // escucha la tabla de la cola
         for (final r in rows) // por cada fila
+          if (!r.state.startsWith('rejected')) // lo que el servidor no registró no cuenta
           VisitEvent( // la convierte en un evento de dominio
             type: r.type, // tipo
             visitId: r.visitId, // visita
             occurredAt: r.occurredAtUtc.toUtc(), // hora, normalizada a UTC (Drift la devuelve en local)
-            payload: jsonDecode(r.payloadJson) as Map<String, dynamic>, // datos extra
+            payload: decodePayload(r.payloadJson), // datos extra
           ),
       ]);
 });

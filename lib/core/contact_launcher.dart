@@ -22,3 +22,12 @@ Future<bool> openWhatsApp(String phone, {String? text}) async { // devuelve true
     return false; // no se pudo
   }
 }
+
+/// Abre una página en el navegador del teléfono. Devuelve true si se pudo abrir.
+Future<bool> openWebPage(Uri uri) async {
+  try {
+    return await launchUrl(uri, mode: LaunchMode.externalApplication);
+  } catch (_) {
+    return false;
+  }
+}

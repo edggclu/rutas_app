@@ -105,7 +105,9 @@ class Job {
     this.planSummary,
     this.engineer,
     this.warrantyGuide,
-    this.plan
+    this.plan,
+    this.conformity = Conformity.name,
+    this.requiresFinalPhoto = false,
   });
 
   final int id;
@@ -118,6 +120,8 @@ class Job {
   final Person? engineer;
   final String? warrantyGuide;
   final Plan? plan;
+  final Conformity conformity; // qué se pide al terminar: firma, nombre o nada
+  final bool requiresFinalPhoto; // ¿la foto «Así quedó» es obligatoria?
 
   factory Job.fromJson(Map<String, dynamic> j) => Job(
         id: j['id'] as int,
@@ -134,6 +138,8 @@ class Job {
         plan: j['plan'] == null // si el trabajo no tiene plan
             ? null // queda vacío
             : Plan.fromJson(j['plan'] as Map<String, dynamic>), // si no, lo convierte
+        conformity: Conformity.parse(j['conformity'] as String?),
+        requiresFinalPhoto: (j['requires_final_photo'] as bool?) ?? false,
       );
 }
 
@@ -254,7 +260,19 @@ class Visit {
   // Lista de salida, vacia si el servidor no manda ninguna
   final Checklist checklist;
 
-  factory Visit.fromJson(Map<String, dynamic> j) => Visit(
+  /// La lista de salida. El contrato la manda dentro del plan del trabajo (`job.plan.items`); los
+  /// datos de prueba todavía traen un `checklist` aparte, que gana si viene.
+  static Checklist _checklistOf(Map<String, dynamic> j, Job job) {
+    if (j['checklist'] != null) return Checklist.fromJson(j['checklist'] as Map<String, dynamic>);
+    final items = job.plan?.items ?? const <ChecklistItem>[];
+    if (items.isEmpty) return Checklist.empty;
+    // Sin ingeniero a cargo, la lista la armó el sistema con la cotización y lo que validó el encargado.
+    return Checklist(source: job.engineer == null ? ChecklistSource.quote : ChecklistSource.plan, items: items);
+  }
+
+  factory Visit.fromJson(Map<String, dynamic> j) {
+    final job = Job.fromJson(j['job'] as Map<String, dynamic>);
+    return Visit(
         id: j['id'] as int,
         order: j['order'] as int,
         status: VisitStatus.parse(j['status'] as String?),
@@ -273,11 +291,10 @@ class Visit {
         kmFromPrevious: (j['km_from_previous'] as num?)?.toDouble(),
         client: Client.fromJson(j['client'] as Map<String, dynamic>),
         place: Place.fromJson(j['place'] as Map<String, dynamic>),
-        job: Job.fromJson(j['job'] as Map<String, dynamic>),
-        checklist: j['checklist'] == null 
-          ? Checklist.empty 
-          : Checklist.fromJson(j['checklist'] as Map<String, dynamic>)
+        job: job,
+        checklist: _checklistOf(j, job),
       );
+  }
 
       Visit copyWith ({
         VisitStatus? status,
@@ -303,12 +320,14 @@ class Visit {
 }
 
 class DayRoute {
-  const DayRoute({required this.date, required this.visits});
+  const DayRoute({required this.date, required this.visits, this.savedCopy = false});
 
   final DateTime date;
   final List<Visit> visits;
+  final bool savedCopy; // no se pudo pedir al servidor: es lo último que se guardó en el teléfono
 
-  factory DayRoute.fromJson(Map<String, dynamic> j) => DayRoute(
+  factory DayRoute.fromJson(Map<String, dynamic> j, {bool savedCopy = false}) => DayRoute(
+        savedCopy: savedCopy,
         date: DateTime.parse(j['date'] as String),
         visits: ((j['visits'] as List?) ?? const [])
             .map((e) => Visit.fromJson(e as Map<String, dynamic>))
@@ -341,11 +360,19 @@ class AppUser {
         id: j['id'] as int,
         name: j['name'] as String,
         phone: (j['phone'] as String?) ?? '',
-        role: (j['role'] as String?) ?? 'technician',
+        role: _roleName(j['role']),
         permissions: ((j['permissions'] as List?) ?? const [])
             .map((e) => e as String)
             .toList(),
       );
+
+  /// El servidor manda el rol como `{name, label}`; los datos de prueba, como texto.
+  static String _roleName(Object? role) {
+    final name = role is Map ? role['name'] : role;
+    return name is String ? name : 'technician';
+  }
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'phone': phone, 'role': role, 'permissions': permissions};
 }
 
 class Session {
@@ -357,6 +384,9 @@ class Session {
         token: j['token'] as String,
         user: AppUser.fromJson(j['user'] as Map<String, dynamic>),
       );
+
+  /// Para guardarla en el teléfono y no pedir la contraseña cada vez que se abre la app.
+  Map<String, dynamic> toJson() => {'token': token, 'user': user.toJson()};
 }
 
 /// Un punto numerado sobre el croquis (C1, C2...).

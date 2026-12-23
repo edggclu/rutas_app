@@ -72,8 +72,9 @@ NoAnswerStatus computeNoAnswerStatus ({
     wait: wait, // espera total
     remaining: remaining, // lo que falta
     clientContacts: clientContacts, // intentos con el cliente
-    clientContactsNeeded: settings.minClientContacts, // mínimo exigido (parámetro)
+    // Sin teléfono a dónde llamar no se puede exigir el intento: el técnico no podría irse nunca.
+    clientContactsNeeded: (visit.place.contact?.phone ?? '').isEmpty ? 0 : settings.minClientContacts, // mínimo exigido (parámetro)
     officeCalls: officeCalls, // llamadas a la oficina
-    officeCallsNeeded: settings.minOfficeCalls, // mínimo exigido (parámetro)
+    officeCallsNeeded: settings.officePhone.isEmpty ? 0 : settings.minOfficeCalls, // mínimo exigido (parámetro)
   );
 }

@@ -90,13 +90,13 @@ void main() {
       );
       expect(
         const ContinueTomorrowEvent(
-          materials: [MaterialUsed(id: 2, text: 'Cable UTP (m)', planned: 120, used: 70)],
+          materials: [MaterialUsed(id: 2, text: 'Cable UTP (m)', planned: 120, used: 70, productId: 302)],
           leftOnSite: 'Cámaras en el cuarto',
           missing: 'Cámaras del segundo piso',
           laidCable: true,
         ).toPayload(),
         {
-          'materials_used': [{'id': 2, 'text': 'Cable UTP (m)', 'planned': 120, 'used': 70}],
+          'materials_used': [{'id': 2, 'text': 'Cable UTP (m)', 'product_id': 302, 'planned': 120, 'used': 70}],
           'left_on_site': 'Cámaras en el cuarto',
           'missing': 'Cámaras del segundo piso',
           'laid_cable': true,

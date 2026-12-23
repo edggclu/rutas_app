@@ -4,6 +4,7 @@ import 'package:telyser_app/domain/models/closing_models.dart';
 import 'package:telyser_app/domain/models/my_job_models.dart';
 import 'package:telyser_app/domain/models/password_reset.dart';
 import 'package:telyser_app/domain/models/notification_models.dart';
+import 'package:telyser_app/domain/models/outgoing.dart';
 import 'package:telyser_app/domain/models/geo_point.dart';
 import 'package:telyser_app/domain/models/product.dart';
 import 'package:telyser_app/domain/models/route_path.dart';
@@ -11,14 +12,16 @@ import 'package:telyser_app/domain/models/review_models.dart';
 
 import '../domain/models/models.dart';
 
-/// Las pantallas nunca hablan con la API: usan estas interfaces. Hoy se
-/// implementan con datos de prueba (lib/data/mock); cuando exista la API de
-/// Laravel se agrega una implementación HTTP y se cambia en providers.dart.
+/// Las pantallas nunca hablan con la API: usan estas interfaces. Hay dos implementaciones, la de
+/// verdad (lib/data/api) y la de demostración (lib/data/mock); `infra_providers.dart` elige una según
+/// `AppConfig`.
 
 abstract class AuthRepository {
-  Future<Session> login(String username, String password);
+  /// Lanza `InvalidLoginException` si los datos no son correctos y `LoginCodeRequiredException` si
+  /// la cuenta tiene verificación en dos pasos y falta el [code] (o no es el correcto).
+  Future<Session> login(String username, String password, {String? code});
   Future<void> logout();
-  Future<void> changePassword(String current, String next); // lanza WrongPasswordException si la actual no es correcta
+  Future<void> changePassword(String current, String next); // lanza WrongPasswordException si la actual no es correcta y WeakPasswordException si la nueva no cumple
   Future<PasswordResetInfo> requestPasswordReset(String login); // manda un código al teléfono registrado (siempre responde igual: no dice si el usuario existe)
   Future<void> resetPassword({required String login, required String code, required String newPassword}); // lanza InvalidResetCodeException si el código falla
 }
@@ -59,7 +62,7 @@ abstract class PlanRepository {
 /// Avisos del usuario. Necesita señal: no pasa por la cola.
 abstract class NotificationsRepository {
   Future<List<AppNotification>> fetch();
-  Future<void> markRead(List<int> ids); // los marca como leídos en el servidor
+  Future<void> markRead(List<String> ids); // los marca como leídos en el servidor
 }
 
 
@@ -74,6 +77,13 @@ abstract class DispatchRepository {
 
   /// Mueve una visita a otro día o a otro técnico. Lanza `ConflictException` si ya empezó.
   Future<void> moveVisit({required int visitId, DateTime? date, int? technicianId});
+}
+
+
+/// Manda al servidor lo que se hizo en el teléfono. Lo usa `SyncService`, nunca una pantalla.
+abstract class SyncRepository {
+  Future<EventsReply> sendEvents(List<OutgoingEvent> events); // en el orden en que pasaron
+  Future<void> uploadMedia(OutgoingMedia media); // repetir el mismo uuid no duplica
 }
 
 

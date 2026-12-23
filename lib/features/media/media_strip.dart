@@ -65,6 +65,7 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sent = item.sent;
+    final failed = item.error != null;
     return SizedBox(
       width: _size,
       height: _size,
@@ -92,13 +93,14 @@ class _Tile extends StatelessWidget {
               ),
             ),
           ),
-          Positioned( // reloj (pendiente de subir) o nube (enviada)
+          Positioned( // reloj (pendiente de subir), nube (enviada) o signo rojo (el sistema no la aceptó)
             right: 4,
             bottom: 4,
             child: Container(
               padding: const EdgeInsets.all(3),
-              decoration: BoxDecoration(color: sent ? AppColors.ok : AppColors.alerta, shape: BoxShape.circle),
-              child: Icon(sent ? Icons.cloud_done : Icons.schedule, size: 14, color: Colors.white),
+              decoration: BoxDecoration(
+                  color: failed ? AppColors.rojo : (sent ? AppColors.ok : AppColors.alerta), shape: BoxShape.circle),
+              child: Icon(failed ? Icons.priority_high : (sent ? Icons.cloud_done : Icons.schedule), size: 14, color: Colors.white),
             ),
           ),
           if (deletable && canDeleteMedia(item)) // lo ya subido no se puede quitar

@@ -51,10 +51,10 @@ class OutboxWriter { // el ayudante de todas las áreas
   Future<bool> exists({required String type, required int visitId}) => // true si ya existe
       _outbox.exists(type: type, visitId: visitId); // lo pregunta a la cola
 
-  /// Deshace todo lo que contiene el comprobante (solo lo que siga en gracia).
-  Future<void> undo(ActionReceipt receipt) async { // recibe el comprobante
-    for (final id in receipt.uuids) { // por cada fila creada
-      await _outbox.undo(id); // la borra si sigue dentro de los segundos de gracia
-    }
-  }
+  /// Deshace todo lo que contiene el comprobante (solo lo que siga en gracia). Devuelve lo que sí
+  /// se deshizo.
+  Future<List<String>> undo(ActionReceipt receipt) async => [ // recibe el comprobante
+        for (final id in receipt.uuids) // por cada fila creada
+          if (await _outbox.undo(id)) id, // la borra si sigue dentro de los segundos de gracia
+      ];
 }

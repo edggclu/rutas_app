@@ -12,7 +12,7 @@ class _FakeAuth implements AuthRepository {
   int logouts = 0;
 
   @override
-  Future<Session> login(String username, String password) async => Session(
+  Future<Session> login(String username, String password, {String? code}) async => Session(
         token: 't-$username',
         user: AppUser(
           id: username == 'pedro' ? 7 : 2,

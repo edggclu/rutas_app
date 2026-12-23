@@ -19,7 +19,7 @@ final unreadNoticesProvider = Provider<int>((ref) {
 });
 
 /// Marca avisos como leídos y vuelve a pedir la lista.
-final markNoticesReadProvider = Provider<Future<void> Function(List<int> ids)>((ref) => (ids) async {
+final markNoticesReadProvider = Provider<Future<void> Function(List<String> ids)>((ref) => (ids) async {
       await ref.read(notificationsRepositoryProvider).markRead(ids);
       ref.invalidate(notificationsProvider);
       await ref.read(notificationsProvider.future); // espera a que la lista nueva llegue

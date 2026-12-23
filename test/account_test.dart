@@ -13,7 +13,7 @@ class _FakeAuth implements AuthRepository {
   final resets = <String>[];
 
   @override
-  Future<Session> login(String username, String password) => throw UnimplementedError();
+  Future<Session> login(String username, String password, {String? code}) => throw UnimplementedError();
 
   @override
   Future<void> logout() async {}

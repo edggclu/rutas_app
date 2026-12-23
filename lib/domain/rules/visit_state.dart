@@ -74,6 +74,8 @@ DayRoute applyEvents(DayRoute route, List<VisitEvent> events) { // devuelve la r
         close(v, VisitResult.blocked); // la cierra
       case NoAnswerConfirmedEvent(): // nadie atendió
         close(v, VisitResult.noAnswer); // la cierra
+      case LeftSiteEvent(): // se va quien acompaña: para esa persona ya terminó; el responsable sigue
+        if (v != null && !v.responsible) replace(v.copyWith(status: VisitStatus.done));
       case MissingItemsEvent() || // estos eventos solo viajan al servidor:
           ItemsObtainedEvent() ||
           NoAnswerReportedEvent() ||

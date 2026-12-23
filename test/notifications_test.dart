@@ -39,13 +39,13 @@ void main() {
 
   test('ordena lo más reciente primero', () {
     final sorted = sortNotifications(list.reversed);
-    expect(sorted.first.id, 5);
-    expect(sorted.last.id, 1);
+    expect(sorted.first.id, '5');
+    expect(sorted.last.id, '1');
   });
 
   test('un aviso con datos raros no rompe la lectura', () {
-    final n = AppNotification.fromJson({'id': 'x', 'title': 3});
-    expect(n.id, 0);
+    final n = AppNotification.fromJson({'title': 3});
+    expect(n.id, '');
     expect(n.title, '');
     expect(n.read, isFalse);
   });

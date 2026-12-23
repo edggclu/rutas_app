@@ -28,6 +28,7 @@
         "id": 14, "folio": "TEL-2610-014", "type": "installation", "priority": "normal", "coverage": "paid",
         "status": "in_progress",
         "description": "Instalar 8 cámaras en el estacionamiento.",
+        "conformity": "signature", "requires_final_photo": true,
         "plan_summary": "Cable por el plafón del pasillo. 8 cámaras, 1 grabador y escalera de 6 m.",
                 "plan": {
           "notes": "El cable entra por el plafón del pasillo de servicio. Pedir al gerente de mantenimiento que abra el cuarto de máquinas. Cerrar el plafón solo después de grabar el video del cableado.",
@@ -75,6 +76,7 @@
         "id": 21, "folio": "TEL-2610-021", "type": "corrective", "priority": "normal", "coverage": "warranty",
         "status": "scheduled",
         "description": "La cámara de la caja ya no se ve.",
+        "conformity": "name", "requires_final_photo": false,
         "plan_summary": null,
         "engineer": { "id": 2, "name": "Toño", "phone": "3220000002"}, "close_mode": "remote",
         "warranty_guide": "Documenta la causa, toma foto de la falla y del número de serie. No le prometas al cliente que entra en garantía.",
@@ -99,6 +101,7 @@
         "id": 9, "folio": "TEL-2610-009", "type": "preventive", "priority": "normal", "coverage": "policy",
         "status": "scheduled",
         "description": "Revisión trimestral: limpiar lentes por el salitre, revisar grabación, disco y no-break.",
+        "conformity": "name", "requires_final_photo": false,
         "plan_summary": null,
         "engineer": { "id": 2, "name": "Toño", "phone": "3220000002"}, "close_mode": "remote",
         "warranty_guide": null, "block": null

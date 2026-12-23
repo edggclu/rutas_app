@@ -5,7 +5,6 @@ import 'package:telyser_app/features/shared/run_undoable.dart';
 import 'package:telyser_app/providers/infra_providers.dart';
 import '../../core/widgets/choice_group.dart';
 import '../../core/widgets/input_formatters.dart';
-import 'package:intl/intl.dart';
 import 'package:telyser_app/core/theme/app_colors.dart';
 import 'package:telyser_app/core/widgets/alert_box.dart';
 import 'package:telyser_app/core/widgets/app_header.dart';
@@ -13,7 +12,6 @@ import 'package:telyser_app/domain/rules/extras.dart';
 import 'package:telyser_app/domain/models/models.dart';
 import 'package:telyser_app/domain/models/product.dart';
 
-final _money = NumberFormat.currency(locale: 'es_MX', symbol: r'$', decimalDigits: 0); // formato de dinero: $1,850
 
 /// E1 · Agregar extra.
 class AddExtraScreen extends ConsumerStatefulWidget { // widget con estado (los campos cambian)
@@ -197,18 +195,9 @@ class _AddExtraScreenState extends ConsumerState<AddExtraScreen> { // el estado 
                           ListTile( // un renglón tocable
                             dense: true, // más compacto
                             title: Text(p.name), // nombre del producto
-                            trailing: Text(_money.format(p.price)), // precio aproximado
                             onTap: () => _pick(p), // al tocarlo, lo elige
                           ),
                       ],
-                    ),
-                  ),
-                if (product != null) // si eligió un producto del catálogo
-                  Padding( // margen arriba
-                    padding: const EdgeInsets.only(top: 8), // 8 de margen superior
-                    child: Text( // precio aproximado
-                      'Precio aproximado: ${_money.format(product.price)} por ${product.unitLabel}', // ej. "$1,850 por pieza"
-                      style: const TextStyle(color: AppColors.gris600, fontSize: 13), // gris y pequeño
                     ),
                   ),
                 const SizedBox(height: 12), // espacio vertical
@@ -266,7 +255,7 @@ class _AddExtraScreenState extends ConsumerState<AddExtraScreen> { // el estado 
                     inputFormatters: integerInput, // solo dígitos
                     decoration: const InputDecoration( // etiqueta
                       labelText: '¿Cuánto tiempo tomará? (minutos)', // texto
-                      helperText: 'Se avisa al jefe de ruta', // ayuda
+                      helperText: 'Se avisa a Administración', // ayuda
                     ),
                   ),
                 const SizedBox(height: 16), // espacio vertical

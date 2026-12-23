@@ -7,10 +7,11 @@ enum ArrivalBlock { // los dos motivos
   anotherVisitInProgress, // hay otra visita En camino o En sitio
 }
 
-/// La visita que está en curso (En camino o En sitio). null si ninguna.
+/// La visita que está en curso (En camino o En sitio). null si ninguna. Las que solo acompaña no
+/// cuentan: las marca su responsable.
 Visit? visitInProgress(List<Visit> visits) { // visits = las visitas de la ruta, con su estado actual
   for (final v in visits) { // recorre las visitas
-    if (v.status == VisitStatus.enRoute || v.status == VisitStatus.onSite) return v; // la primera en curso
+    if (v.responsible && (v.status == VisitStatus.enRoute || v.status == VisitStatus.onSite)) return v; // la primera en curso
   }
   return null; // ninguna en curso
 }

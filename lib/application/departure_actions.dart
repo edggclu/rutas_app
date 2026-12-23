@@ -17,8 +17,8 @@ class DepartureActions { // una clase por área
   Future<ActionReceipt> goTo(Visit visit) =>
       _writer.undoable([PendingEvent(const DepartureConfirmedEvent(), visitId: visit.id)]);
 
-  /// "Ya lo tengo": el técnico consiguió renglones que le faltaban al salir. Se avisa para que Axel
-  /// y el jefe sepan que ya no hace falta mandárselos. Lleva tiempo para deshacer.
+  /// "Ya lo tengo": el técnico consiguió renglones que le faltaban al salir. Se avisa para que en
+  /// la oficina sepan que ya no hace falta mandárselos. Lleva tiempo para deshacer.
   Future<ActionReceipt> markObtained({required int visitId, required List<MissingItem> items}) {
     if (items.isEmpty) throw ArgumentError('No hay renglones que marcar');
     return _writer.undoable([
@@ -28,12 +28,13 @@ class DepartureActions { // una clase por área
 
   /// "Llevo todo" / salir con faltantes. Encola, en este orden:
   ///  1. un `MissingItemsEvent` por cada visita con renglones faltantes;
-  ///  2. un `DepartureConfirmedEvent` de la primera visita por hacer.
+  ///  2. un `DepartureConfirmedEvent` de la primera visita por hacer (de las suyas: las que solo
+  ///     acompaña las marca su responsable).
   Future<ActionReceipt> confirmDeparture({ // devuelve el comprobante
     required List<Visit> visits, // las visitas de la ruta
     required Map<int, List<ChecklistItem>> missing, // id de visita -> renglones que faltan
   }) async {
-    final first = visits.firstWhere((v) => v.status == VisitStatus.pending); // primera visita por hacer
+    final first = visits.firstWhere((v) => v.responsible && v.status == VisitStatus.pending); // primera visita por hacer
     return _writer.undoable([ // todo comparte un solo comprobante
       for (final entry in missing.entries) // por cada visita con faltantes
         PendingEvent( // aviso de faltantes

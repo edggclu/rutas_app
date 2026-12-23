@@ -1,5 +1,6 @@
 import 'package:telyser_app/domain/format.dart';
 
+import '../data/local/media/media_repository.dart';
 import '../domain/events/event_data.dart';
 import '../domain/rules/extras.dart';
 import '../domain/models/models.dart';
@@ -15,9 +16,10 @@ class ExtraResult { // lo que devuelve addExtra
 
 /// Acciones de extras y solicitudes para después.
 class ExtrasActions { // una clase por área
-  ExtrasActions(this._writer); // recibe el ayudante
+  ExtrasActions(this._writer, [this._media]); // recibe el ayudante y los archivos
 
   final OutboxWriter _writer; // escribe en la cola
+  final MediaRepository? _media; // para ligar las fotos con su solicitud
 
   /// Convierte lo que se llenó en el formulario en los datos que se guardan.
   ExtraItem _item(ExtraDraft d, Visit visit) => ExtraItem( // el renglón del extra
@@ -73,15 +75,19 @@ class ExtrasActions { // una clase por área
     required int visitId, // visita
     required String description, // qué pidió el cliente
     String? requestedBy, // quién lo pidió (opcional)
-  }) =>
-      _writer.undoable([ // guarda con tiempo para deshacer
-        PendingEvent(
-          RequestAddedEvent( // la solicitud
-            description: description, // descripción
-            origin: RequestOrigin.cannotDoNow, // se creó con el botón "Solicitud después"
-            requestedByText: requestedBy, // quién la pidió (texto escrito a mano)
-          ),
-          visitId: visitId, // visita
+    List<String> photoIds = const [], // las fotos que se tomaron para esta solicitud
+  }) async {
+    final receipt = await _writer.undoable([ // guarda con tiempo para deshacer
+      PendingEvent(
+        RequestAddedEvent( // la solicitud
+          description: description, // descripción
+          origin: RequestOrigin.cannotDoNow, // se creó con el botón "Solicitud después"
+          requestedByText: requestedBy, // quién la pidió (texto escrito a mano)
         ),
-      ]);
+        visitId: visitId, // visita
+      ),
+    ]);
+    await _media?.linkToEvent(photoIds, receipt.uuids.single);
+    return receipt;
+  }
 }

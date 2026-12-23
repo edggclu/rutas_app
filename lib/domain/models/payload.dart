@@ -1,3 +1,11 @@
+import 'dart:convert';
+
+/// Los datos de una acción guardados como texto. Vacío si no se entienden.
+Map<String, dynamic> decodePayload(String raw) {
+  final data = jsonDecode(raw);
+  return data is Map<String, dynamic> ? data : const {};
+}
+
 /// Lectores de datos sueltos (el mapa que viene de la base). Si el dato falta o
 /// tiene otro tipo, devuelven null en vez de romper la app.
 String? readString(Map<String, dynamic> p, String key) { // lee un texto

@@ -55,6 +55,7 @@ class _AddRequestScreenState extends ConsumerState<AddRequestScreen> { // el est
       action: (a) => a.extras.addRequest( // el área de extras
         visitId: widget.visit.id, // visita
         description: _descCtrl.text.trim(), // descripción
+        photoIds: _photoIds, // las fotos viajan con su solicitud
         requestedBy: who.isEmpty ? null : who, // quién la pidió (opcional)
       ),
       message: 'Solicitud guardada', // texto de la barra

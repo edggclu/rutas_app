@@ -36,7 +36,7 @@ VisitSummary summarizeVisit(List<VisitEvent> events, int visitId) {
     if (e.visitId != visitId) continue;
     final d = e.data;
     switch (d) {
-      case FinishedEvent() || ContinueTomorrowEvent() || BlockedEvent() || NoAnswerConfirmedEvent():
+      case FinishedEvent() || ContinueTomorrowEvent() || BlockedEvent() || NoAnswerConfirmedEvent() || LeftSiteEvent():
         closing = d; // la última que cerró la visita
       case WarrantyDocumentedEvent():
         warranty = d;

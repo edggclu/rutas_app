@@ -4,8 +4,10 @@ import 'package:telyser_app/features/dispatch/dispatch_screen.dart';
 import 'package:telyser_app/features/my_jobs/my_jobs_screen.dart';
 import 'package:telyser_app/features/notifications/notifications_screen.dart';
 import 'package:telyser_app/features/review/review_list_screen.dart';
+import 'package:telyser_app/providers/infra_providers.dart';
 import 'package:telyser_app/providers/notifications_providers.dart';
 import 'package:telyser_app/providers/session_provider.dart';
+import 'package:telyser_app/providers/sync_providers.dart';
 
 import '../my_day/my_day_screen.dart';
 import 'app_tab_bar.dart';
@@ -14,6 +16,9 @@ import 'app_tab_bar.dart';
 ///  - Técnico: Mi día · Mis trabajos · Avisos
 ///  - + Ingeniero: agrega Por validar
 ///  - + Coordina rutas (jefe de ruta): agrega Rutas
+///
+/// Con el servidor del piloto solo hay Mi día y Avisos: lo demás todavía vive en la demostración.
+/// Mientras esta pantalla exista, lo que se hace se manda solo.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -23,21 +28,43 @@ class HomeShell extends ConsumerStatefulWidget {
 
 class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = 0;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _refresh);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  /// La app volvió a primer plano: manda lo pendiente y pide lo que pudo cambiar en la oficina.
+  void _refresh() {
+    ref.read(syncProvider.notifier)
+      ..wake()
+      ..refreshDay();
+  }
 
   @override
   Widget build(BuildContext context) {
     final user = ref.watch(sessionProvider)!.user;
     final unread = ref.watch(unreadNoticesProvider);
+    final demo = ref.watch(isDemoProvider);
+    ref.watch(syncProvider); // mantiene vivo el envío
 
     final tabs = <({AppTabItem item, Widget page})>[
       (item: const AppTabItem('Mi día'), page: const MyDayScreen()),
-      (item: const AppTabItem('Mis trabajos'), page: const MyJobsScreen()),
-      if (user.isDispatcher)
+      if (demo) (item: const AppTabItem('Mis trabajos'), page: const MyJobsScreen()),
+      if (demo && user.isDispatcher)
         (
           item: const AppTabItem('Rutas'),
           page: const DispatchScreen(),
         ),
-      if (user.isEngineer)
+      if (demo && user.isEngineer)
         (
           item: const AppTabItem('Por validar'),
           page: const ReviewListScreen()

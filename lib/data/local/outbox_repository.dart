@@ -8,7 +8,7 @@ import 'package:drift/drift.dart';
 /// La cola de acciones. La app nunca envía directo al servidor: guarda aquí
 /// y otro proceso envía cuando hay señal.
 ///
-/// Estados: grace (10 s para deshacer, no enviable) -> pending -> sending -> failed.
+/// Estados: ver `OutboxEvents`.
 class OutboxRepository {
   OutboxRepository(this._db, {DateTime Function()? now, Uuid? uuid})
     : _now = now ?? (() => DateTime.now().toUtc()),
@@ -65,19 +65,54 @@ class OutboxRepository {
 
   /// Lo que se puede enviar ahora, en orden. Se detiene en la primera acción
   /// que todavía está en gracia (o en vuelo) para no enviar nada "adelantado".
-  Future<List<OutboxEvent>> nextBatch() async {
-    final all = await (_db.select(_db.outboxEvents)
-    ..orderBy([(e) => OrderingTerm.asc(e.seq)]))
-    .get();
-    final batch = <OutboxEvent>[];
-    for (final e in all) {
-      if( e.state == 'pending' || e.state == 'failed') {
-        batch.add(e);
-      } else {
-        break;
-      }
-    }
-    return batch;
+  /// Las que ya se enviaron o se rechazaron no estorban.
+  Future<List<OutboxEvent>> nextBatch({int limit = 100}) async {
+    final open = await (_db.select(_db.outboxEvents)
+          ..where((e) => e.state.isNotIn(_closed))
+          ..orderBy([(e) => OrderingTerm.asc(e.seq)]))
+        .get();
+    return open.takeWhile((e) => e.state == 'pending' || e.state == 'failed').take(limit).toList();
+  }
+
+  static const _closed = ['sent', 'rejected', 'rejected_seen'];
+
+  /// Si la app se cerró a medio envío, no se sabe si llegó: se manda otra vez (el servidor no duplica).
+  Future<void> recoverSending() => _setState(_db.outboxEvents.state.equals('sending'), 'pending');
+
+  Future<List<OutboxEvent>> withState(String state) => (_db.select(_db.outboxEvents)..where((e) => e.state.equals(state))).get();
+
+  Future<void> markSending(Iterable<String> uuids) => _setState(_db.outboxEvents.uuid.isIn(uuids), 'sending');
+
+  Future<void> markSent(Iterable<String> uuids) => _setState(_db.outboxEvents.uuid.isIn(uuids), 'sent');
+
+  /// No se pudo enviar: se queda en la cola para el siguiente intento.
+  Future<void> markFailed(Iterable<String> uuids, String error) => (_db.update(_db.outboxEvents)..where((e) => e.uuid.isIn(uuids)))
+      .write(OutboxEventsCompanion.custom(
+          state: const Constant('failed'), attempts: _db.outboxEvents.attempts + const Constant(1), lastError: Constant(error)));
+
+  /// El servidor no la aceptó: no se reintenta ni se borra; la pantalla muestra [message].
+  Future<void> markRejected(String uuid, String message) => (_db.update(_db.outboxEvents)..where((e) => e.uuid.equals(uuid)))
+      .write(OutboxEventsCompanion(state: const Value('rejected'), lastError: Value(message)));
+
+  /// El técnico ya vio las rechazadas: dejan de avisar.
+  Future<void> markRejectedSeen() => _setState(_db.outboxEvents.state.equals('rejected'), 'rejected_seen');
+
+  Future<void> _setState(Expression<bool> which, String state) =>
+      (_db.update(_db.outboxEvents)..where((_) => which)).write(OutboxEventsCompanion(state: Value(state)));
+
+  /// Quita lo que ya no hace falta: lo enviado y lo rechazado que ya se vio, de antes de [before].
+  Future<void> purge(DateTime before) => (_db.delete(_db.outboxEvents)
+        ..where((e) => e.state.isIn(['sent', 'rejected_seen']) & e.occurredAtUtc.isSmallerThanValue(before)))
+      .go();
+
+  /// Cuándo termina el tiempo para deshacer de la siguiente acción (null = no hay ninguna en gracia).
+  Future<DateTime?> nextGraceEnd() async {
+    final row = await (_db.select(_db.outboxEvents)
+          ..where((e) => e.state.equals('grace'))
+          ..orderBy([(e) => OrderingTerm.asc(e.graceUntilUtc)])
+          ..limit(1))
+        .getSingleOrNull();
+    return row?.graceUntilUtc?.toUtc();
   }
 
   /// Todas las acciones en orden. Se vuelve a emitir cada vez que la cola

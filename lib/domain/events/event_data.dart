@@ -35,6 +35,7 @@ sealed class EventData { // la clase base
       case EventTypes.continueTomorrow: return ContinueTomorrowEvent.fromPayload(p); // sigo otro día
       case EventTypes.blocked: return BlockedEvent.fromPayload(p); // no pude seguir
       case EventTypes.helpRequested: return const HelpRequestedEvent(); // pidió ayuda
+      case EventTypes.leftSite: return const LeftSiteEvent(); // el acompañante se fue
       case EventTypes.noteAdded: return NoteAddedEvent.fromPayload(p); // nota
       default: return UnknownEvent(type, p); // un tipo que esta versión no conoce
     }
@@ -194,16 +195,34 @@ class RouteDelayReportedEvent extends EventData { // aviso al jefe: un extra ret
 // ---------------------------------------------------------------- Cierre
 
 class FinishedEvent extends EventData { // "Terminé el trabajo"
-  const FinishedEvent({this.confirmedBy, this.confirmedRole}); // quién confirmó los extras (opcional)
+  const FinishedEvent({ // constructor: todo es opcional, depende de lo que pide el trabajo
+    this.confirmedBy, // quién confirmó los extras
+    this.confirmedRole, // su cargo
+    this.receivedBy, // quién recibió el trabajo
+    this.receivedRole, // su cargo
+    this.signatureUuid, // el archivo de su firma (se sube aparte)
+    this.materials = const [], // material usado hoy
+  });
   final String? confirmedBy; // nombre del contacto que confirmó
   final String? confirmedRole; // su cargo
+  final String? receivedBy; // nombre de quien recibió
+  final String? receivedRole; // su cargo
+  final String? signatureUuid; // id del archivo de la firma
+  final List<MaterialUsed> materials; // material usado
   @override
   String get type => EventTypes.finished; // su nombre
   @override
-  Map<String, dynamic> toPayload() { // vacío si no hubo extras
+  Map<String, dynamic> toPayload() { // vacío si no había nada que pedir
     final by = confirmedBy; // atajo local
     final role = confirmedRole; // atajo local
+    final receiver = receivedBy; // atajo local
+    final receiverRole = receivedRole; // atajo local
+    final signature = signatureUuid; // atajo local
     return { // los datos, solo los que existen
+      if (receiver != null) 'received_by_name': receiver, // quién recibió
+      if (receiverRole != null && receiverRole.isNotEmpty) 'received_by_role': receiverRole, // su cargo
+      if (signature != null) 'signature_uuid': signature, // su firma
+      if (materials.isNotEmpty) 'materials_used': [for (final m in materials) m.toFinishedJson()], // material usado
       if (by != null) 'extras_confirmed_by': by, // quién confirmó
       if (role != null && role.isNotEmpty) 'extras_confirmed_role': role, // su cargo
     };
@@ -211,6 +230,10 @@ class FinishedEvent extends EventData { // "Terminé el trabajo"
   factory FinishedEvent.fromPayload(Map<String, dynamic> p) => FinishedEvent( // lo reconstruye
         confirmedBy: readString(p, 'extras_confirmed_by'), // quién confirmó
         confirmedRole: readString(p, 'extras_confirmed_role'), // su cargo
+        receivedBy: readString(p, 'received_by_name'), // quién recibió
+        receivedRole: readString(p, 'received_by_role'), // su cargo
+        signatureUuid: readString(p, 'signature_uuid'), // su firma
+        materials: [for (final m in readMaps(p, 'materials_used')) MaterialUsed.fromJson(m)], // material usado
       );
 }
 
@@ -277,6 +300,14 @@ class HelpRequestedEvent extends EventData { // pidió ayuda al ingeniero
   const HelpRequestedEvent(); // sin datos
   @override
   String get type => EventTypes.helpRequested; // su nombre
+  @override
+  Map<String, dynamic> toPayload() => {}; // no lleva datos
+}
+
+class LeftSiteEvent extends EventData { // "Me retiro": quien acompaña se va; el responsable sigue
+  const LeftSiteEvent(); // sin datos
+  @override
+  String get type => EventTypes.leftSite; // su nombre
   @override
   Map<String, dynamic> toPayload() => {}; // no lleva datos
 }

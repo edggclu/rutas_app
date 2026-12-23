@@ -32,7 +32,9 @@ class CachedVisits extends Table {
 }
 
 /// COLA de acciones (outbox).
-/// Estados: grace (10 s para deshacer, no enviable) -> pending -> sending -> failed.
+/// Estados: grace (10 s para deshacer, no enviable) -> pending -> sending -> sent.
+/// Si el envío falla: failed (se reintenta). Si el servidor no la acepta: rejected, y
+/// rejected_seen cuando el técnico ya vio el motivo. `lastError` guarda ese motivo.
 class OutboxEvents extends Table {
   TextColumn get uuid => text().unique()();
   IntColumn get seq => integer().autoIncrement()();
@@ -49,6 +51,7 @@ class OutboxEvents extends Table {
 }
 
 /// Fotos y videos pendientes de subir.
+/// Estados: pending -> sent, o rejected / rejected_seen si el servidor no lo aceptó (`lastError` dice por qué).
 class MediaQueue extends Table {
   TextColumn get uuid => text()();
   IntColumn get visitId => integer()();
@@ -57,6 +60,9 @@ class MediaQueue extends Table {
   BoolColumn get wifiOnly => boolean().withDefault(const Constant(false))();
   TextColumn get state => text().withDefault(const Constant('pending'))();
   DateTimeColumn get createdAtUtc => dateTime()();
+  TextColumn get eventUuid => text().nullable()(); // la acción a la que pertenece (solicitud, daño...)
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  TextColumn get lastError => text().nullable()();
   @override
   Set<Column> get primaryKey => {uuid};
 }
@@ -70,7 +76,18 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) async {
+          if (from < 2) { // envío al servidor
+            await m.addColumn(mediaQueue, mediaQueue.eventUuid);
+            await m.addColumn(mediaQueue, mediaQueue.attempts);
+            await m.addColumn(mediaQueue, mediaQueue.lastError);
+          }
+        },
+      );
 }
 
 LazyDatabase _openConnection(int userId) {

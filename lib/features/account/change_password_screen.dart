@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/app_header.dart';
 import '../../core/widgets/toast.dart';
 import '../../core/widgets/unsaved_guard.dart';
+import '../../domain/api_errors.dart';
 import '../../domain/password_rules.dart';
 import '../../domain/session_errors.dart';
 import '../../providers/actions_provider.dart';
@@ -69,8 +70,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       messenger.toast('Contraseña cambiada');
     } on WrongPasswordException {
       if (mounted) setState(() => _error = 'La contraseña actual no es correcta.');
-    } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo cambiar. Revisa tu conexión.');
+    } on WeakPasswordException catch (e) {
+      if (mounted) setState(() => _error = e.message); // qué le falta
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e, fallback: 'No se pudo cambiar. Intenta de nuevo.'));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

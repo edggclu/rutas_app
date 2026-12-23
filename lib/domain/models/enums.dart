@@ -86,6 +86,24 @@ enum Coverage {
   }
 }
 
+/// Qué se le pide a quien recibe el trabajo. Sale del tipo de servicio (se configura en la web).
+enum Conformity {
+  signature, // nombre y firma
+  name, // solo su nombre
+  none; // nada
+
+  static Conformity parse(String? s) {
+    switch (s) {
+      case 'signature':
+        return Conformity.signature;
+      case 'none':
+        return Conformity.none;
+      default:
+        return Conformity.name;
+    }
+  }
+}
+
 /// De dónde sale la lista de salida de una visita (en este orden de prioridad:
 /// plan del ingeniero, cotización, nada).
 enum ChecklistSource {

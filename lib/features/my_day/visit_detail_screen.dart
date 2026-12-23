@@ -15,7 +15,9 @@ import '../../core/widgets/toast.dart';
 import '../no_answer/no_answer_screen.dart';
 import '../shared/run_undoable.dart';
 import '../site/site_screen.dart';
+import '../site/widgets/photos_section.dart';
 import 'arrival_panel.dart';
+import 'companion_bar.dart';
 import 'visit_tags.dart';
 import 'widgets/address_card.dart';
 import 'widgets/contact_card.dart';
@@ -78,7 +80,7 @@ class VisitDetailScreen extends ConsumerWidget { // ConsumerWidget: puede leer p
             bottom: Wrap( // etiquetas en fila
               spacing: 6, // espacio horizontal entre etiquetas
               runSpacing: 6, // espacio vertical si bajan de renglón
-              children: [...visitTags(job), visitStatusChip(visit)], // tipo, urgente, cobertura y estado
+              children: [...visitTags(job), visitStatusChip(visit), if (!visit.responsible) companionChip()], // tipo, urgente, cobertura y estado
             ),
           ),
           Expanded( // ocupa el espacio que queda
@@ -95,6 +97,10 @@ class VisitDetailScreen extends ConsumerWidget { // ConsumerWidget: puede leer p
                 const SizedBox(height: 10), // espacio vertical
                 TaskCard(job: job), // qué hay que hacer
                 MissingItemsCard(visitId: visit.id, topSpacing: 10), // lo que le faltó al salir (si hay)
+                if (!visit.responsible) ...[ // quien acompaña sube fotos desde aquí
+                  const SizedBox(height: 16), // espacio vertical
+                  PhotosSection(visitId: visit.id), // fotos de avance
+                ],
                 if (visit.client.overdue) ...[ // si el cliente tiene saldo vencido
                   const SizedBox(height: 10), // espacio vertical
                   const AlertBox( // aviso ámbar (sin montos)
@@ -116,7 +122,9 @@ class VisitDetailScreen extends ConsumerWidget { // ConsumerWidget: puede leer p
               ],
             ),
           ),
-          if (visit.status == VisitStatus.onSite) // si ya llegó (estado calculado con la cola)
+          if (!visit.responsible) // solo acompaña: lo único que marca es que se retira
+            CompanionBar(visitId: visit.id)
+          else if (visit.status == VisitStatus.onSite) // si ya llegó (estado calculado con la cola)
             ArrivalPanel( // muestra "¿Ya te abrieron?"
               visit: visit, // la visita
               onStart: () => Navigator.of(context).push( // al tocar "Empezar"
@@ -126,7 +134,7 @@ class VisitDetailScreen extends ConsumerWidget { // ConsumerWidget: puede leer p
               ),
               onNoAnswer: () => _noAnswer(context, ref), // al tocar "No me abren": avisa y abre C4
             )
-                    else if (visit.status != VisitStatus.done) // si no ha llegado y la visita no está terminada
+          else if (visit.status != VisitStatus.done) // si no ha llegado y la visita no está terminada
             Container( // caja blanca que contiene el deslizable
               color: Colors.white, // fondo blanco
               padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + bottom), // margen interno (deja espacio para la barra de gestos)

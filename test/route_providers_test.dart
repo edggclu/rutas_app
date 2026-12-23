@@ -34,19 +34,19 @@ VisitEvent _ev(String type, int visitId, int minutes) =>
     VisitEvent(type: type, visitId: visitId, occurredAt: DateTime.utc(2026, 10, 6, 14, minutes));
 
 void main() {
-  test('el orden ya no viene del servidor: sale de la oficina con el vecino más cercano', () async {
+  test('primero las citas, por hora; al final la que es durante el día', () async {
     final c = await _container();
-    expect(_order(c), [102, 101, 103]); // el servidor decía 101, 102, 103
-    expect(c.read(routePlanProvider)!.suggestedFirstId, 102);
+    expect(_order(c), [101, 102, 103]); // 101 a las 8:00, 102 a las 14:30 y 103 sin hora
+    expect(c.read(routePlanProvider)!.suggestedFirstId, 101);
   });
 
   test('elegir otra primera visita rehace la ruta desde esa', () async {
     final c = await _container();
-    c.read(routeStartProvider.notifier).choose(101);
-    expect(_order(c), [101, 103, 102]);
+    c.read(routeStartProvider.notifier).choose(103);
+    expect(_order(c), [103, 101, 102]);
     expect(c.read(routePlanProvider)!.isCustom, isTrue);
     c.read(routeStartProvider.notifier).clear(); // vuelve a la sugerida
-    expect(_order(c), [102, 101, 103]);
+    expect(_order(c), [101, 102, 103]);
   });
 
   test('una visita cerrada ya no cuenta: la ruta se rehace con las que faltan desde donde cerró', () async {

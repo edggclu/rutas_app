@@ -93,6 +93,11 @@ class _BlockedScreenState extends ConsumerState<BlockedScreen> { // el estado de
         reason: _reason!, // motivo (ya validado)
         incidentKind: _reason == BlockReason.incident ? _kind : null, // subtipo solo si es incidente
         note: _noteCtrl.text, // nota
+        photoIds: { // las fotos de esta pantalla y las del daño viajan con el aviso
+          ..._photoIds,
+          for (final m in ref.read(mediaForVisitProvider(widget.visit.id)).value ?? const <MediaItem>[])
+            if (m.kind == MediaKind.damage) m.id,
+        }.toList(),
       ),
       message: 'Marcaste No pude seguir', // texto de la barra
       after: AfterSave.popToRoot, // vuelve a Mi día
@@ -180,7 +185,7 @@ class _BlockedScreenState extends ConsumerState<BlockedScreen> { // el estado de
                       foreground: AppColors.alerta, // texto ámbar
                     ),
                 ],
-                if (_reason == BlockReason.cannotSolve) ...[ // si no puede resolverlo
+                if (_reason == BlockReason.cannotSolve && widget.visit.job.engineer != null) ...[ // si no puede resolverlo y hay ingeniero a quién preguntar
                   const SizedBox(height: 8), // espacio vertical
                   OutlinedButton( // pedir ayuda al ingeniero
                     onPressed: engineerPhone == null || engineerPhone.isEmpty ? null : _askHelp, // sin teléfono, deshabilitado

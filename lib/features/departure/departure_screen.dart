@@ -14,7 +14,7 @@ import '../../domain/models/models.dart';
 /// El técnico revisa la lista de material y herramienta de cada visita:
 ///  - Si lleva todo, desliza "Llevo todo".
 ///  - Si le falta algo, toca ese renglón (queda en ámbar como "Me falta") y
-///    desliza "Salgo". Se avisa a Axel y al jefe ANTES de que salga.
+///    desliza "Salgo". Se avisa a inventario y a Administración ANTES de que salga.
 ///
 /// Al confirmar: se encolan los eventos, la pantalla se cierra y aparece la
 /// barra de deshacer. El estado de las visitas cambia solo, porque
@@ -33,8 +33,8 @@ class _DepartureScreenState extends ConsumerState<DepartureScreen> {
   final _slideKey = GlobalKey<SlideToConfirmState>();
   bool _saving = false;
 
-  List<Visit> get _pending =>
-      widget.route.visits.where((v) => v.status != VisitStatus.done).toList();
+  List<Visit> get _pending => // las suyas que faltan (las que solo acompaña las marca su responsable)
+      widget.route.visits.where((v) => v.responsible && v.status != VisitStatus.done).toList();
 
   void _toggle((int, int) key) => setState(() {
         if (!_missing.add(key)) _missing.remove(key);
@@ -91,7 +91,7 @@ class _DepartureScreenState extends ConsumerState<DepartureScreen> {
               children: [
                 const Text(
                   'Revisa que llevas todo. Si te falta algo, toca el renglón: '
-                  'se avisa a Axel y al jefe antes de que salgas.',
+                  'se avisa a la oficina para que te lo consigan.',
                   style: TextStyle(color: AppColors.gris600),
                 ),
                 const SizedBox(height: 12),

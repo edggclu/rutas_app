@@ -2,8 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:telyser_app/providers/session_provider.dart';
 
+import '../../core/contact_launcher.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/toast.dart';
+import '../../domain/api_errors.dart';
 import '../../domain/session_errors.dart';
+import '../../providers/infra_providers.dart';
 import 'forgot_password_screen.dart';
 
 /// A1 · Login (tema oscuro navy).
@@ -17,6 +21,8 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _user = TextEditingController();
   final _pass = TextEditingController();
+  final _code = TextEditingController(); // verificación en dos pasos
+  bool _askCode = false; // la cuenta la tiene activada
   bool _obscure = true;
   bool _loading = false;
   String? _error;
@@ -25,6 +31,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void dispose() {
     _user.dispose();
     _pass.dispose();
+    _code.dispose();
     super.dispose();
   }
 
@@ -37,18 +44,34 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _error = null;
     });
     try {
-      await ref.read(sessionProvider.notifier).login(_user.text, _pass.text);
+      final code = _code.text.trim();
+      await ref.read(sessionProvider.notifier).login(_user.text.trim(), _pass.text, code: _askCode && code.isNotEmpty ? code : null);
     } on WrongAccountException catch (e) { // la sesión expiró y entró otra persona
       if (mounted) setState(() => _error = 'Entra con la cuenta de ${e.expectedName}: tiene acciones sin enviar.');
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Usuario o contraseña incorrectos');
+    } on LoginCodeRequiredException catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.message;
+          _askCode = true;
+        });
+      }
+    } on InvalidLoginException catch (e) { // datos incorrectos o cuenta sin acceso: lo explica el sistema
+      if (mounted) setState(() => _error = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e, fallback: 'No se pudo entrar. Intenta de nuevo.'));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
-  // A2 · Recuperar la contraseña con un código al teléfono. Al terminar, vuelve con el usuario.
+  // A2 · Recuperar la contraseña: en la página del sistema (la demostración usa su propia pantalla).
   Future<void> _forgotPassword() async {
+    final page = ref.read(appConfigProvider).web('forgot-password');
+    if (page != null) {
+      final messenger = ScaffoldMessenger.of(context);
+      if (!await openWebPage(page)) messenger.toast('No se pudo abrir la página.');
+      return;
+    }
     final login = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => ForgotPasswordScreen(initialLogin: _user.text)),
     );
@@ -58,6 +81,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final expiredUser = ref.watch(expiredUserProvider); // no es null si la sesión expiró
+    final demo = ref.watch(isDemoProvider);
     return Scaffold(
       backgroundColor: AppColors.navy900,
       body: SafeArea(
@@ -130,7 +154,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                   ],
                   const SizedBox(height: 32),
-                  const _FieldLabel('Usuario o teléfono'),
+                  _FieldLabel(demo ? 'Usuario o teléfono' : 'Correo'),
                   TextField(
                     controller: _user,
                     onChanged: (_) => setState(() {}), // revisa si ya se puede enviar
@@ -155,6 +179,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ),
                   ),
+                  if (_askCode) ...[
+                    const SizedBox(height: 14),
+                    const _FieldLabel('Código de verificación'),
+                    TextField(
+                      controller: _code,
+                      autofocus: true,
+                      keyboardType: TextInputType.number,
+                      autocorrect: false,
+                      onSubmitted: (_) => _submit(),
+                    ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 12),
                     Text(

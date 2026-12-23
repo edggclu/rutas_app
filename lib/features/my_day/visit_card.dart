@@ -15,15 +15,14 @@ class VisitCard extends StatelessWidget {
   final int number; // su lugar en la ruta de hoy (la ruta se ordena en la app, no viene del servidor)
   final VoidCallback onTap;
 
-  /// Folio, "Día N" (solo instalaciones, sin total) y hora de cita si existe.
+  /// Folio, "Día N" (solo instalaciones, sin total) y la hora de la cita.
   String get _line {
     final parts = <String>[visit.job.folio];
     if (visit.job.type == JobType.installation && visit.dayNumber != null) {
       parts.add('Día ${visit.dayNumber}');
     }
-    if (visit.scheduledAt != null) {
-      parts.add('Cita ${formatClock(visit.scheduledAt!)}');
-    }
+    final at = visit.scheduledAt;
+    parts.add(at == null ? 'Durante el día' : 'Cita ${formatClock(at)}');
     return parts.join(' · ');
   }
 
@@ -99,7 +98,12 @@ class VisitCard extends StatelessWidget {
                 Wrap(
                   spacing: 6,
                   runSpacing: 6,
-                  children: [...visitTags(visit.job), visitStatusChip(visit), MissingCountTag(visitId: visit.id)],
+                  children: [
+                    ...visitTags(visit.job),
+                    visitStatusChip(visit),
+                    if (!visit.responsible) companionChip(),
+                    MissingCountTag(visitId: visit.id),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 Text(

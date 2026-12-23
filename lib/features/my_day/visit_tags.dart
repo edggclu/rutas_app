@@ -20,6 +20,10 @@ Widget jobTypeChip(JobType t) {
   }
 }
 
+/// En esta visita solo acompaña: la llegada y el cierre los marca el responsable.
+Widget companionChip() =>
+    const TagChip(label: 'Acompañante', background: AppColors.navy500, foreground: Colors.white);
+
 /// El estado de la visita con su color. Una visita cerrada sin terminar no se ve como "Hecha".
 Widget visitStatusChip(Visit v) => statusTag(v.status, v.result, v.dayNumber);
 

@@ -26,3 +26,24 @@ class InvalidResetCodeException implements Exception {
 class ConflictException implements Exception {
   const ConflictException();
 }
+
+/// El correo o la contraseña no son correctos, o la cuenta no puede entrar. [message] viene del servidor.
+class InvalidLoginException implements Exception {
+  const InvalidLoginException(this.message);
+
+  final String message;
+}
+
+/// La cuenta tiene verificación en dos pasos: falta el código o el que se escribió no es correcto.
+class LoginCodeRequiredException implements Exception {
+  const LoginCodeRequiredException(this.message);
+
+  final String message;
+}
+
+/// La contraseña nueva no cumple lo que pide el servidor. [message] dice qué le falta.
+class WeakPasswordException implements Exception {
+  const WeakPasswordException(this.message);
+
+  final String message;
+}

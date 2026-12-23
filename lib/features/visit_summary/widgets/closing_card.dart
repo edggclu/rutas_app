@@ -13,10 +13,13 @@ class ClosingCard extends StatelessWidget {
 
   /// Pares título → texto de lo que se guardó al cerrar.
   List<(String, String)> _lines() => switch (closing) {
-        FinishedEvent(:final confirmedBy, :final confirmedRole) => [
-            if (confirmedBy != null)
-              ('Extras confirmados por', confirmedRole == null || confirmedRole.isEmpty ? confirmedBy : '$confirmedBy ($confirmedRole)'),
+        FinishedEvent e => [
+            if (e.receivedBy != null) ('Recibió', _person(e.receivedBy!, e.receivedRole)),
+            if (e.signatureUuid != null) ('Firma', 'Guardada'),
+            if (e.confirmedBy != null) ('Extras confirmados por', _person(e.confirmedBy!, e.confirmedRole)),
+            for (final m in e.materials) ('Usado: ${m.text}', formatNumber(m.used)),
           ],
+        LeftSiteEvent() => [('Resultado', 'Te retiraste. La visita la cierra su responsable.')],
         ContinueTomorrowEvent e => [
             for (final m in e.materials) ('Usado: ${m.text}', '${formatNumber(m.used)} de ${formatNumber(m.planned)}'),
             if (e.leftOnSite.isNotEmpty) ('Se queda en el sitio', e.leftOnSite),
@@ -31,6 +34,8 @@ class ClosingCard extends StatelessWidget {
         NoAnswerConfirmedEvent() => [('Resultado', 'Nadie atendió; se cerró la visita.')],
         _ => [],
       };
+
+  static String _person(String name, String? role) => role == null || role.isEmpty ? name : '$name ($role)';
 
   @override
   Widget build(BuildContext context) {

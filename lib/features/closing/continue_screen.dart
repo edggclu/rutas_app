@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:telyser_app/core/widgets/unsaved_guard.dart';
-import '../../core/widgets/input_formatters.dart';
-import 'package:telyser_app/domain/format.dart';
 import 'package:telyser_app/domain/models/media_item.dart';
 import 'package:telyser_app/features/shared/run_undoable.dart';
 import 'package:telyser_app/providers/route_providers.dart';
@@ -16,6 +14,7 @@ import '../../domain/rules/closing.dart';
 import '../../domain/models/models.dart';
 import '../site/capture_photo.dart';
 import '../media/media_strip.dart';
+import 'widgets/used_material_row.dart';
 
 /// C7a · Sigo otro día: lo que se usó, lo que queda en el sitio y lo que falta.
 class ContinueScreen extends ConsumerStatefulWidget { // widget con estado
@@ -65,7 +64,7 @@ class _ContinueScreenState extends ConsumerState<ContinueScreen> { // el estado 
         visitId: widget.visit.id, // visita
         materials: [ // material usado hoy
           for (final i in _materials) // por cada renglón
-            MaterialUsed(id: i.id, text: i.text, planned: i.quantity ?? 0, used: _used[i.id] ?? 0), // planeado contra usado
+            MaterialUsed(id: i.id, text: i.text, planned: i.quantity ?? 0, used: _used[i.id] ?? 0, productId: i.productId), // planeado contra usado
         ],
         leftOnSite: _leftCtrl.text, // lo que se queda
         missing: _missingCtrl.text, // lo que falta
@@ -122,7 +121,7 @@ class _ContinueScreenState extends ConsumerState<ContinueScreen> { // el estado 
                     style: TextStyle(color: AppColors.gris600), // gris
                   ),
                 for (final i in _materials) // por cada renglón
-                  _UsedRow( // fila con − y +
+                  UsedMaterialRow( // fila con − y +
                     item: i, // el renglón
                     onChanged: (v) => setState(() => _used[i.id] = v), // guarda la cantidad usada
                   ),
@@ -183,66 +182,6 @@ class _ContinueScreenState extends ConsumerState<ContinueScreen> { // el estado 
               label: 'Desliza: Sigo otro día', // texto
               onConfirmed: _confirm, // al completarlo, guarda
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Fila de material: nombre, botón −, cantidad editable y botón +.
-class _UsedRow extends StatefulWidget { // con estado: la cantidad cambia
-  const _UsedRow({required this.item, required this.onChanged}); // constructor
-
-  final ChecklistItem item; // el renglón de material
-  final ValueChanged<num> onChanged; // avisa la nueva cantidad usada
-
-  @override
-  State<_UsedRow> createState() => _UsedRowState(); // crea el estado
-}
-
-class _UsedRowState extends State<_UsedRow> { // el estado de la fila
-  late final TextEditingController _ctrl = TextEditingController( // controla el campo de cantidad
-      text: formatNumber(widget.item.quantity ?? 0)); // empieza igual a lo planeado
-
-  @override
-  void dispose() { // al cerrar
-    _ctrl.dispose(); // libera el controlador
-    super.dispose(); // termina de limpiar
-  }
-
-  num get _current => num.tryParse(_ctrl.text.trim().replaceAll(',', '.')) ?? 0; // cantidad escrita (0 si no es número)
-
-  void _set(num v) { // cambia la cantidad con los botones
-    final value = v < 0 ? 0 : v; // nunca baja de cero
-    _ctrl.text = formatNumber(value); // actualiza el campo
-    widget.onChanged(value); // avisa a la pantalla
-  }
-
-  @override
-  Widget build(BuildContext context) { // dibuja la fila
-    return Padding( // margen vertical
-      padding: const EdgeInsets.symmetric(vertical: 4), // 4 arriba y abajo
-      child: Row( // elementos en horizontal
-        children: [
-          Expanded(child: Text(widget.item.text)), // nombre del material
-          IconButton( // botón −
-            onPressed: () => _set(_current - 1), // resta uno
-            icon: const Icon(Icons.remove_circle_outline), // ícono
-          ),
-          SizedBox( // ancho fijo para el campo
-            width: 64, // ancho
-            child: TextField( // cantidad editable
-              controller: _ctrl, // su controlador
-              textAlign: TextAlign.center, // centrado
-              keyboardType: const TextInputType.numberWithOptions(decimal: true), // teclado numérico
-              inputFormatters: decimalInput, // no deja escribir letras
-              onChanged: (_) => widget.onChanged(_current), // avisa lo escrito
-            ),
-          ),
-          IconButton( // botón +
-            onPressed: () => _set(_current + 1), // suma uno
-            icon: const Icon(Icons.add_circle_outline), // ícono
           ),
         ],
       ),

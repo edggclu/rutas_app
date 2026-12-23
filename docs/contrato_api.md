@@ -1,162 +1,189 @@
-# Contrato de la API (propuesta para acordar con el servidor Laravel)
+# Contrato de la API
 
-Todas las rutas son JSON y llevan `Authorization: Bearer <token>` (menos `login`).
-Las horas viajan en **UTC (ISO 8601)**; la app las muestra en America/Mexico_City.
-Los nombres siguen el estilo en inglés del código actual del servidor.
-Los archivos de `assets/mock/` (`my_day.json`, `settings.json`, `review.json`, `my_jobs.json`, `notifications.json`, `dispatch.json`, `products.json`) son ejemplos reales de este contrato.
+Cómo habla la app con el sistema de Telyser (Laravel). Tiene dos partes:
 
-## Errores generales (propuesta)
+1. **El piloto:** el día del técnico. Es lo que ya usa la app y lo que ya responde el sistema.
+2. **[Después del piloto](#después-del-piloto):** Por validar, Mis trabajos, editar el plan, Rutas y recuperar la contraseña desde la app. Son una propuesta: el sistema todavía no las tiene, y sus pantallas solo salen en la demostración.
+
+Reglas para todo:
+
+- Las rutas empiezan en `/api/v1`. Se manda y se recibe JSON (los archivos, `multipart/form-data`), con `Authorization: Bearer <token>`, menos al pedir el acceso.
+- Las horas viajan en **UTC (ISO 8601)**. La app las muestra en America/Mexico_City.
+- **La app nunca recibe precios ni montos.** Del cliente solo sabe si tiene saldo vencido.
+- Los archivos de `assets/mock/` son ejemplos de este contrato.
+
+## Rutas del piloto
+
+| Ruta | Para qué |
+|---|---|
+| `POST /auth/token` · `DELETE /auth/token` | Entrar y salir |
+| `GET /me` | Quién entró |
+| `POST /password` | Cambiar la contraseña |
+| `GET /settings` | Parámetros de la empresa |
+| `GET /my-day?date=` | El día completo del técnico, para trabajar sin señal |
+| `POST /events` | Lo que hizo, en lote |
+| `POST /visits/{id}/media` | Fotos, video y firma |
+| `GET /products/search?q=` | Productos para un extra, sin precio |
+| `GET /notifications` · `POST /notifications/read` | Avisos |
+| `POST /devices` · `DELETE /devices` | Registrar el teléfono para notificaciones push. El sistema ya la tiene; la app todavía no la usa |
+
+## Errores
 
 | Código | Cuándo | Qué hace la app |
 |---|---|---|
-| 401 | Token vencido o inválido | Muestra la pantalla de sesión expirada y pide volver a entrar. La cola local no se borra |
-| 403 | El usuario no tiene el permiso (por ejemplo, `engineer`) | Avisa que no tiene permiso |
-| 409 | El recurso ya cambió (por ejemplo, un trabajo que ya se validó) | Vuelve a pedir la lista |
-| 422 | Datos inválidos | Muestra el mensaje del servidor |
+| 401 | El acceso venció o se cerró | Sale a la pantalla de entrada con el aviso "Tu sesión expiró". La cola no se borra |
+| 403 | No tiene permiso, o la visita ya no es suya | Muestra el mensaje |
+| 413 | El archivo pesa demasiado | Si es una foto, la reduce y prueba una vez más |
+| 422 | Datos inválidos | Muestra el mensaje |
+| 429, 5xx | El sistema está ocupado o falló | Espera y vuelve a intentar |
 
-Formato del error: `{ "message": "texto para mostrar", "code": "codigo_estable" }`.
-En `POST /api/events`, un evento que el servidor no acepta no es un error HTTP: se informa en `rejected`.
+El cuerpo trae `message` (el texto para mostrar) y, según el caso, `code` (un código que no cambia) o `errors` (un mensaje por campo).
 
-## POST /api/login
-Entrada: `{ "username": "pedro", "password": "..." }`
-Salida:
+En `POST /events`, una acción que el sistema no acepta **no es un error HTTP**: va en `rejected`.
+
+## Entrar y salir
+
+### POST /auth/token
 ```json
-{
-  "token": "…",
-  "user": { "id": 7, "name": "Pedro", "phone": "3220000007",
-            "role": "technician", "permissions": ["engineer", "dispatch"] }
-}
+{ "email": "tecnico@ejemplo.com", "password": "…", "device_name": "Android", "code": "123456" }
 ```
-`permissions` puede traer `engineer` (agrega Por validar) y `dispatch` (agrega Rutas).
-`GET /api/me` devuelve el mismo objeto `user`.
+`code` solo se manda si la cuenta tiene verificación en dos pasos. Sin él, el sistema responde 422 con `errors.code` y la app lo pide.
 
-## GET /api/settings
-Parámetros que cambian por decisión de la empresa (tabla `settings`). La app los
-descarga al iniciar el día y **nunca** los escribe fijos en el código.
+Respuesta (201):
 ```json
-{
-  "arrival_radius_m": 150, "arrival_dwell_s": 60,
+{ "token": "…",
+  "user": { "id": 7, "name": "Pedro", "email": "tecnico@ejemplo.com",
+            "role": { "name": "tecnico", "label": "Técnico" }, "permissions": [] } }
+```
+- Correo o contraseña incorrectos, cuenta dada de baja o correo sin verificar: 422 con el mensaje.
+- El token se guarda en el llavero del teléfono. **Caduca a los 30 días sin usarse**; mientras se use, sigue.
+- Dar de baja a la persona cierra todos sus accesos. Cambiar la contraseña cierra los de los demás teléfonos.
+- `permissions` podrá traer `engineer` y `dispatch` después del piloto. Hoy llega vacío.
+
+`DELETE /auth/token` cierra solo el acceso de este teléfono (204). `GET /me` devuelve el mismo `user`, dentro de `data`.
+
+### Sesión vencida
+La cola no se borra: se manda cuando **la misma persona** vuelva a entrar (`user.id` igual). Si entra otra cuenta, la app rechaza esa sesión.
+
+### POST /password
+```json
+{ "current_password": "…", "new_password": "…" }
+```
+- 204 si quedó. Este teléfono sigue dentro; los demás se cierran.
+- 422 con `code: "wrong_password"` si la actual no es correcta.
+- 422 con `code: "weak_password"` si la nueva no cumple (largo mínimo `password_min_length`, y distinta de la actual).
+
+La contraseña olvidada se recupera en la página web: la app abre `<servidor>/forgot-password`.
+
+## GET /settings
+Parámetros que cambian por decisión de la empresa. La app los baja al abrir, los guarda y **nunca** los escribe fijos en el código.
+```json
+{ "office_phone": "3220000000", "office_lat": 20.6420, "office_lng": -105.2190,
   "wait_base_min": 10, "wait_per_km_min": 1,
   "min_client_contacts": 1, "min_office_calls": 1,
+  "arrival_radius_m": 150, "arrival_dwell_s": 60,
   "undo_seconds": 10, "credit_authorization_wait_min": 10,
-  "photo_target_kb": 300, "video_max_s": 60,
-  "office_phone": "3220000000",
-  "password_min_length": 8,
-  "office_lat": 20.6420, "office_lng": -105.2190,
-  "routing_base_url": "https://router.project-osrm.org"
-}
+  "photo_target_kb": 300, "video_max_s": 60, "password_min_length": 8 }
 ```
-- `credit_authorization_wait_min`: minutos que el técnico espera a que administración conteste una autorización por saldo vencido antes de que el extra pase a solicitud para después. Se decidió en **10** (el documento de requisitos decía 15 en la sección 10.2 y 5 en la 19). La pantalla de espera todavía no existe (paso 8).
-- Las familias de material que absorbe Telyser **no** se mandan a la app: el
-  servidor marca el material absorbido y el técnico no ve ninguna etiqueta.
-- `office_phone`: teléfono de la oficina. La app lo usa para el botón "Llamar a la oficina".
-- `password_min_length`: largo mínimo de una contraseña nueva (la app lo revisa antes de enviarla; el servidor vuelve a validar).
-- `office_lat`, `office_lng`: ubicación de la oficina (pueden faltar). La primera ruta del día sale de ahí.
-- `routing_base_url`: dirección de un servidor de rutas por calles compatible con OSRM (la app pide `GET {url}/route/v1/driving/{lng},{lat};{lng},{lat}?overview=full&geometries=geojson`). Puede faltar: entonces el mapa dibuja líneas rectas. El servidor público de demostración de OSRM (`router.project-osrm.org`) no es para producción; conviene uno propio o un servicio de pago.
+- `wait_base_min` + `wait_per_km_min` por kilómetro: lo que se espera antes de poder irse cuando nadie abre.
+- `min_office_calls` llega en 0 si la oficina no tiene teléfono: no hay a quién llamar.
+- `office_lat` y `office_lng` pueden ser `null`. La primera ruta del día sale de ahí.
+- `arrival_radius_m`: una llegada más lejos que esto se registra igual, y la orden lo dice.
+- `password_min_length`: la app lo revisa antes de enviar; quien decide es el sistema.
+- `routing_base_url` (opcional; el sistema todavía no la manda): servidor de rutas por calles compatible con OSRM. Sin ella, el mapa dibuja líneas rectas. El servidor público de demostración de OSRM no es para producción.
+- El material que Telyser absorbe **no** se manda: el sistema lo aplica solo.
 
-## GET /api/my-day?date=YYYY-MM-DD
-Ruta del día del usuario, con todo lo necesario para trabajar sin señal.
+## GET /my-day?date=YYYY-MM-DD
+El día del usuario, completo. Sin `date`, hoy. Trae las visitas de esa fecha y, si es hoy, las que quedaron abiertas otro día.
 ```json
-{
-  "date": "2026-10-06",
-  "generated_at": "2026-10-06T13:02:11Z",
+{ "date": "2026-10-06", "generated_at": "2026-10-06T13:02:11Z",
   "technician": { "id": 7, "name": "Pedro" },
-  "visits": [ { …visita… } ]
-}
+  "visits": [ { …visita… } ] }
 ```
 
 ### Visita
+Un trabajo puede tener varias visitas: Día 1, Día 2…
+
 | Campo | Tipo | Notas |
 |---|---|---|
-| `id` | int | |
-| `order` | int | Orden sugerido. **La app ya no lo usa para ordenar la ruta**: la calcula ella con la visita más cercana, y el técnico elige con cuál empezar. Solo sirve de respaldo si falta una ubicación |
+| `id` | int | Es el `visit_id` de las acciones y los archivos |
+| `order` | int | Las que tienen hora, por hora; al final, las de "Durante el día" |
 | `status` | `pending` · `en_route` · `on_site` · `done` | |
 | `result` | `finished` · `continue` · `blocked` · `no_answer` · null | Solo si `status = done` |
-| `scheduled_at` | UTC · null | Hora de cita, si existe |
-| `day_number` | int · null | "Día N" **sin total** (el trabajo puede extenderse) |
-| `responsible` | bool | false = acompañante: solo sube fotos y marca "Me retiro" |
+| `scheduled_at` | UTC · null | `null` = **Durante el día** (sin hora) |
+| `day_number` | int | "Día N", sin total: el trabajo puede extenderse |
+| `responsible` | bool | `false` = acompaña: sube fotos, deja notas, pide ayuda y marca "Me retiro". **Solo quien es responsable** mueve y cierra la visita |
 | `companions` | `[{id, name}]` | |
 | `arrived_at`, `left_at` | UTC · null | |
-| `km_from_previous` | number · null | Desde la visita anterior; la primera del día, desde la oficina. Alimenta la espera de "No me abren" |
-| `client` | `{id, name, overdue, tier}` | `overdue` = saldo vencido (sí o no, **sin montos**). `tier` = tipo de cliente `A`, `B` o `C` (puede faltar); el técnico lo ve en el mapa para decidir con cuál empezar |
+| `km_from_previous` | null | La app calcula la distancia |
+| `client` | `{id, name, overdue, tier}` | `overdue` = saldo vencido (sí o no). `tier` = `A`, `B`, `C` o null |
 | `place` | ver abajo | |
 | `job` | ver abajo | |
 
 ### Lugar
-`{ id, name, address, lat, lng, estimated_km_from_office, access_notes, contact }`
-con `contact = { name, role, phone, authorized }`. `authorized` = puede pedir y aceptar extras.
-`lat`, `lng` y `estimated_km_from_office` pueden ser null.
+`{ id, name, address, lat, lng, estimated_km_from_office, access_notes, contact }`, con `contact = { name, role, phone, authorized }` o `null`. `authorized` = puede pedir extras. `name` ya incluye al cliente. `lat`, `lng` y `estimated_km_from_office` pueden ser `null`.
 
 ### Trabajo
 | Campo | Tipo | Notas |
 |---|---|---|
-| `id`, `folio` | int, string | Folio `TEL-AAMM-NNN` |
+| `id`, `folio` | int, string | La orden de servicio |
 | `type` | `installation` · `corrective` · `preventive` | |
 | `priority` | `normal` · `urgent` | |
 | `coverage` | `paid` · `warranty` · `policy` | Quién paga |
-| `status` | `scheduled` · `in_progress` · `to_validate` · `done` | El bloqueo va aparte |
+| `status` | `scheduled` · `in_progress` · `done` | |
 | `description` | string | |
-| `plan_summary` | string · null | Resumen del plan (para la tarjeta) |
-| `engineer` | `{id, name}` | Ingeniero a cargo |
-| `close_mode` | `on_site` · `remote` | |
-| `block` | `{reason, waiting_for, since}` · null | "Detenido" = bloqueo encima del estado real |
-| `warranty_guide` | string · null | Texto editable desde la web |
-| `plan` | objeto · null | Plan completo del ingeniero (ver abajo). Null si todavía no hay |
+| `conformity` | `signature` · `name` · `none` | Qué se le pide a quien recibe al terminar |
+| `requires_final_photo` | bool | Si hace falta la foto de cómo quedó |
+| `plan` | `{ notes, items, sketch }` | En el piloto solo trae `items` |
+| `plan_summary`, `engineer`, `warranty_guide`, `block` | null | Después del piloto |
+| `close_mode` | `on_site` | |
 
-### Plan del trabajo (`job.plan`)
-```json
-{ "notes": "El cable entra por el plafón del pasillo…",
-  "items": [{ "id": 1, "kind": "material", "text": "Cámaras IP", "quantity": 8, "product_id": 301 },
-            { "id": 4, "kind": "tool", "text": "Escalera de 6 m", "quantity": 1, "product_id": null }],
-  "sketch": { "image": "https://…/croquis.png", "aspect_ratio": 1.5,
-              "pins": [{ "id": 1, "label": "C1", "x": 0.13, "y": 0.68, "note": "…" }] } }
-```
-- `items`: `kind` es `material` o `tool`. **La lista de salida de la visita sale de aquí** (no hay un campo `checklist` aparte).
-- `sketch.image`: URL de la imagen. `aspect_ratio` = ancho / alto, para colocar los pines sin leer la imagen.
-- `x` y `y` van de 0 a 1 sobre la imagen (0,0 = esquina superior izquierda), así no dependen del tamaño de pantalla.
-- `PUT /api/jobs/{id}/plan` lo guarda el ingeniero (ver "Editar el plan").
+`plan.items` es la lista de salida: `{ id, kind, text, quantity, product_id }`, con `kind` `material` o `tool`. El día 2 ya trae descontado lo que se usó el día 1.
 
-## POST /api/events
-Envía la cola de acciones **en orden**. El servidor ignora un `uuid` que ya recibió.
+## POST /events
+Manda la cola **en orden**. Repetir un envío es seguro: el sistema reconoce el `uuid`.
 ```json
 { "events": [
   { "uuid": "7d3c…", "type": "arrived", "visit_id": 101,
     "occurred_at": "2026-10-06T14:20:07Z", "tz": "America/Mexico_City",
-    "payload": { "mode": "manual", "lat": 20.7002, "lng": -105.2943 } }
-] }
+    "payload": { "mode": "manual", "lat": 20.7002, "lng": -105.2943 } } ] }
 ```
-Respuesta: `{ "accepted": ["7d3c…"], "duplicates": [], "rejected": [] }`
+```json
+{ "accepted": ["7d3c…"], "duplicates": [],
+  "rejected": [{ "uuid": "91aa…", "code": "not_your_visit", "message": "Esta visita ya no es tuya." }] }
+```
+- La app da por enviado lo que viene en `accepted` y en `duplicates`. Lo de `rejected` no se vuelve a mandar: se le muestra al técnico con su mensaje.
+- Una acción rechazada no detiene a las demás.
+- `code`: `not_your_visit` · `not_responsible` · `unknown_type` · `invalid_data`.
+- Se guarda **la hora en que pasó**, no la hora en que llegó. Si el reloj del teléfono va más de 5 minutos adelantado, o la acción tiene más de 7 días, se anota la hora de llegada y la orden lo dice.
+- Máximo 500 acciones por envío. La app manda de 100 en 100.
 
-Tipos de evento que manda la app:
+### Las acciones
 
-| Área | Tipos |
-|---|---|
-| Salida | `departure_confirmed`, `missing_items`, `items_obtained`. `departure_confirmed` también se manda al salir hacia la siguiente visita: lleva el `visit_id` de la visita elegida |
-| Llegada | `arrived` (automático o manual) |
-| No me abren | `no_answer_reported`, `client_contacted`, `office_called`, `no_answer_confirmed` |
-| En sitio y extras | `photo_added`, `extra_added`, `request_added`, `authorization_requested`, `route_delay_reported` |
-| Cierre | `warranty_documented`, `finished`, `continue_tomorrow`, `blocked`, `left_site`, `help_requested`, `note_added` |
+| Acción | Datos (`payload`) | Qué hace el sistema |
+|---|---|---|
+| `departure_confirmed` | `{}` | La visita queda En camino |
+| `missing_items` | `items: [{id, text, kind}]` | Avisa a quien lleva el almacén y a quien administra las órdenes. No impide salir |
+| `items_obtained` | `item_ids: [1, 4]` | Lo quita de los faltantes |
+| `arrived` | `mode`, `lat`, `lng` (pueden faltar) | En sitio, con hora y lugar |
+| `no_answer_reported` | `{}` | Avisa a la oficina, una vez |
+| `client_contacted` | `channel: call · whatsapp` | Registra el intento |
+| `office_called` | `{}` | Registra el intento |
+| `no_answer_confirmed` | `{}` | Cierra la visita; la orden vuelve a "Por programar" |
+| `extra_added` | ver abajo | Lo anota en la orden y descuenta el material |
+| `request_added` | ver abajo | Crea la actividad de cotizarlo |
+| `route_delay_reported` | `minutes`, `reason`, `extra_name` | Avisa a quien administra las órdenes |
+| `warranty_documented` | `cause`, `serial` | Lo guarda en la orden |
+| `finished` | ver abajo | Termina la orden |
+| `continue_tomorrow` | ver abajo | Cierra el día; la orden vuelve a "Por programar" |
+| `blocked` | ver abajo | Cierra la visita y avisa según el motivo |
+| `left_site` | `{}` | Quien acompaña se retiró; la visita sigue |
+| `help_requested` | `{}` | Queda anotado: el técnico pidió ayuda por WhatsApp |
+| `note_added` | `text` | Agrega una nota, también con la visita cerrada |
 
-`photo_added`, `extra_added`, `request_added`, `authorization_requested`, `route_delay_reported` y `warranty_documented` **se agregan**: el documento de requisitos no los lista.
+El sistema también acepta `photo_added` y `authorization_requested` (solo las anota). La app todavía no las manda.
 
-**Validar y regresar un trabajo no son eventos de la cola.** Necesitan señal y van directo a `POST /api/jobs/{id}/review` (ver "Por validar"). El servidor es quien registra el resultado.
-
-El estado que ve el técnico es la ruta del servidor más los eventos que aún no se confirmaron. La app ignora con tolerancia un tipo de evento que no conoce.
-
-## Otras rutas (de la sección 17 del documento de requisitos)
-`POST /api/visits/{id}/media` · `/extras` · `/requests` · `/authorizations` ·
-`GET /api/authorizations/{id}` · `GET /api/products/search?q=` · `GET /api/notifications` · `POST /api/notifications/read` ·
-`PUT /api/jobs/{id}/plan` · `GET /api/review` · `GET /api/my-jobs` ·
-`GET /api/dispatch/today|unassigned|decisions` · `POST /api/password` · `POST /api/password/forgot` · `POST /api/password/reset` · `POST /api/visits` · `PATCH /api/visits/{id}` ·
-`POST /api/devices`.
-
-### Datos (payload) de los eventos de salida
-
-`missing_items`: `{ "items": [{ "id": 1, "text": "Cámaras IP", "kind": "material" }] }`. Lo que le falta al técnico al salir (se avisa a Axel y al jefe). No impide salir.
-
-`items_obtained`: `{ "item_ids": [1, 4] }`. El técnico ya consiguió renglones que había marcado como faltantes, para que ya no se los manden. Los ids son los de la lista de salida de esa visita (`visit_id`).
-
-### Datos (payload) de los eventos de extras
+La app ignora con tolerancia un tipo que no conoce.
 
 `extra_added`:
 ```json
@@ -165,52 +192,95 @@ El estado que ve el técnico es la ruta del servidor más los eventos que aún n
   "requested_by": "authorized_contact", "requester_name": "Ing. Ramírez",
   "not_installed": false }
 ```
-- `unit`: `piece` · `service` (no hay más unidades).
-- `source`: `job_reserved` · `own_stock` · `bought_on_route`.
-- `reason`: `client_asked` · `site_required`.
-- `requested_by`: `authorized_contact`. Si lo pidió otra persona no se crea un extra: nace un `request_added`.
-- El servidor marca como absorbido el cable, la canaleta y el tubo; la app no manda ese dato.
+- `unit`: `piece` · `service`. `source`: `job_reserved` · `own_stock` · `bought_on_route`. `reason`: `client_asked` · `site_required`.
+- `product_id` es `null` si el técnico escribió el nombre a mano: Administración le pone el producto y el precio.
+- Un equipo para un cliente con saldo vencido no se instala: la app manda `request_added`. Si de todos modos llega ya instalado, el sistema lo registra y avisa a Administración y a Cobranza.
 
-`request_added`: `description` y `origin` (`other_person` · `credit_hold` · `cannot_do_now`), más:
-- si nació de un extra rechazado: los mismos datos del extra (`requested_by` = `authorized_contact` · `other`);
-- si la creó el técnico con "Solicitud después": `requester_text` (nombre escrito a mano, opcional).
+`request_added`: `description` y `origin` (`other_person` · `credit_hold` · `cannot_do_now`), más los datos del extra si nació de uno, o `requester_text` si se creó con "Solicitud después". Sus fotos se suben con `event_uuid` = el `uuid` de esta acción.
 
-`route_delay_reported`: `{ "minutes": 120, "reason": "extra", "extra_name": "Cámara IP 4 MP" }`
-
-### Datos (payload) de los eventos de cierre
-
-`finished`: `{}` o, si hubo extras, `{ "extras_confirmed_by": "Ing. Ramírez", "extras_confirmed_role": "Mantenimiento" }`
-
-`warranty_documented`: `{ "cause": "humidity_salt", "serial": "SN-77" }`
-- `cause`: `defect` · `humidity_salt` · `impact` · `power_surge` · `tampering` · `unknown`.
-- `serial` puede ser `null` si el técnico solo fotografió la etiqueta (archivo `warranty_serial`).
+`finished` (todo es opcional; depende de lo que pide el trabajo):
+```json
+{ "received_by_name": "Ing. Ramírez", "received_by_role": "Mantenimiento",
+  "signature_uuid": "b81f…",
+  "materials_used": [{ "id": 2, "text": "Cámaras IP", "product_id": 301, "quantity": 3 }],
+  "extras_confirmed_by": "Ing. Ramírez", "extras_confirmed_role": "Mantenimiento" }
+```
+- `signature_uuid` es el archivo de la firma, que se sube aparte. Mientras faltan archivos, la orden dice "Faltan archivos por subir".
+- Si no había quien recibiera, `received_by_name` no va, y la orden lo dice.
 
 `continue_tomorrow`:
 ```json
-{ "materials_used": [{ "id": 2, "text": "Cable UTP (m)", "planned": 120, "used": 70 }],
+{ "materials_used": [{ "id": 2, "text": "Cámaras IP", "product_id": 301, "planned": 8, "used": 4 }],
   "left_on_site": "4 cámaras en el cuarto de mantenimiento",
   "missing": "Cámaras del segundo piso y configurar el grabador",
   "laid_cable": true }
 ```
-El servidor decide si propone una jornada el siguiente día hábil con el mismo técnico.
+La fecha del siguiente día la pone Administración.
 
 `blocked`: `{ "reason": "incident", "incident_kind": "accident", "note": "…" }`
 - `reason`: `missing_material` · `site_differs` · `cannot_solve` · `client` · `incident` · `other`.
-- `incident_kind`: `safety` · `property_damage` · `accident` (solo con `incident`; si no, `null`).
-- El servidor decide a quién avisar según `reason` (tabla de la sección 11 del documento de requisitos).
+- `incident_kind`: `safety` · `property_damage` · `accident`, solo con `incident`; si no, `null`. Un accidente o un daño abre un caso en el sistema.
 
-`help_requested`: `{}` (el técnico abrió WhatsApp con el ingeniero a cargo).
+`warranty_documented`: `cause` es `defect` · `humidity_salt` · `impact` · `power_surge` · `tampering` · `unknown`. `serial` puede ser `null` si solo se fotografió la etiqueta.
 
-`note_added`: `{ "text": "Olvidé anotar el cable sobrante" }`. Nota que el técnico agrega a una visita ya cerrada. Solo se agrega: lo ya enviado no se edita. El servidor la liga a la visita (`visit_id`).
+## POST /visits/{id}/media
+Un archivo por petición, en `multipart/form-data`. Van después de las acciones y pueden llegar con la visita ya cerrada.
 
-### Tipos de archivo (`kind`)
-`progress` · `warranty` (falla) · `warranty_serial` (etiqueta) · `damage` · `request` · `cabling_video` (video, espera Wi-Fi).
+| Campo | Notas |
+|---|---|
+| `uuid` | Lo genera el teléfono. Repetirlo no duplica: 201 la primera vez, 200 después |
+| `kind` | `progress` · `final` · `signature` · `warranty` · `warranty_serial` · `damage` · `request` · `cabling_video` |
+| `file` | Hasta 10 MB; la firma, 1 MB; el video, 100 MB. Si pesa más, 413 con `code: "file_too_large"` |
+| `taken_at` | Cuándo se tomó (UTC) |
+| `event_uuid` | La acción a la que pertenece, si aplica |
+
+El video del cableado espera Wi-Fi, salvo que el técnico decida mandarlo con sus datos.
+
+## GET /products/search?q=
+```json
+{ "products": [{ "id": 301, "name": "Cámara IP 4 MP", "unit": "piece", "is_equipment": true }] }
+```
+Hasta 20, sin precio. `is_equipment` decide la regla del saldo vencido. Sin señal no hay sugerencias: el técnico escribe el nombre.
+
+## Avisos
+
+### GET /notifications
+Los de los últimos 30 días, hasta 100.
+```json
+{ "notifications": [{
+  "id": "01a2a1b3-c22b-71cc-9c6c-682ed7ad9f31", "type": "route_changed",
+  "title": "Te asignaron OS-2610-021", "body": "Hotel Bahía — 6 de octubre, 10:00",
+  "created_at": "2026-10-05T14:05:00Z", "read": false, "visit_id": 101 }] }
+```
+- `id` es **texto**. `title` y `body` ya vienen escritos.
+- `type`: `route_changed` y otros. Un tipo que la app no conoce se muestra igual, con un ícono genérico.
+
+### POST /notifications/read
+`{ "ids": ["01a2…"] }` responde `{ "updated": 1 }`. Un id que no existe o ya leído se ignora.
+
+---
+
+# Después del piloto
+
+**Propuesta. El sistema todavía no tiene estas rutas** y sus pantallas solo salen en la demostración. Antes de programarlas hay que volver a acordarlas.
+
+## Plan completo del ingeniero
+En `job.plan`, además de la lista de salida:
+```json
+{ "notes": "El cable entra por el plafón del pasillo…",
+  "items": [{ "id": 1, "kind": "material", "text": "Cámaras IP", "quantity": 8, "product_id": 301 },
+            { "id": 4, "kind": "tool", "text": "Escalera de 6 m", "quantity": 1, "product_id": null }],
+  "sketch": { "image": "https://…/croquis.png", "aspect_ratio": 1.5,
+              "pins": [{ "id": 1, "label": "C1", "x": 0.13, "y": 0.68, "note": "…" }] } }
+```
+- `sketch.aspect_ratio` = ancho / alto, para colocar los pines sin leer la imagen.
+- `x` y `y` van de 0 a 1 sobre la imagen (0,0 = esquina superior izquierda), así no dependen del tamaño de pantalla.
 
 ## Por validar (ingeniero)
 
 Requiere el permiso `engineer` (si no, 403). Todo necesita señal: **no pasa por la cola**.
 
-### GET /api/review
+### GET /api/v1/review
 Trabajos terminados por otros técnicos que esperan validación.
 ```json
 { "jobs": [{
@@ -227,7 +297,7 @@ Trabajos terminados por otros técnicos que esperan validación.
 - `plan` tiene el mismo formato que `job.plan` (o `null` si no existía).
 - Una garantía con `cause = unknown` y `verdict = null` **no se puede validar** hasta dictaminarla.
 
-### POST /api/jobs/{id}/review
+### POST /api/v1/jobs/{id}/review
 Un solo endpoint, tres formas:
 ```json
 { "result": "validated" }
@@ -239,10 +309,9 @@ Un solo endpoint, tres formas:
 - `validated` sobre una garantía sin dictaminar responde 422.
 - Si el trabajo ya no está pendiente (alguien más lo resolvió), responde 409 y la app vuelve a pedir la lista.
 
-
 ## Mis trabajos (técnico)
 
-### GET /api/my-jobs
+### GET /api/v1/my-jobs
 Trabajos que el técnico ya terminó y lo que el ingeniero decidió de cada uno. Solo lectura; necesita señal y **no pasa por la cola**. Cualquier usuario autenticado lo puede pedir (devuelve solo los suyos).
 ```json
 { "jobs": [{
@@ -254,13 +323,13 @@ Trabajos que el técnico ya terminó y lo que el ingeniero decidió de cada uno.
   "engineer_note": "Falta la foto del grabador grabando…" } ] }
 ```
 - `review_status`: `to_validate` · `validated` · `returned`. La app lee un valor desconocido como `to_validate`.
-- `engineer_note`: la nota que escribió el ingeniero al regresar el trabajo (`POST /api/jobs/{id}/review` con `returned`). Es `null` si el trabajo no fue regresado.
+- `engineer_note`: la nota que escribió el ingeniero al regresar el trabajo (`POST /api/v1/jobs/{id}/review` con `returned`). Es `null` si el trabajo no fue regresado.
 - `engineer` y `reviewed_at` son `null` mientras el trabajo esté `to_validate`.
 - La app ordena la lista: regresados, por validar y validados; dentro de cada grupo, lo más reciente primero. El servidor puede mandarla en cualquier orden y debe limitarla a un periodo razonable (por ejemplo, los últimos 30 días).
 
 ## Editar el plan (ingeniero)
 
-### PUT /api/jobs/{id}/plan
+### PUT /api/v1/jobs/{id}/plan
 Reemplaza el plan completo del trabajo. Requiere el permiso `engineer` (si no, 403). Necesita señal: **no pasa por la cola**.
 ```json
 { "notes": "El cable entra por el plafón del pasillo…",
@@ -274,48 +343,13 @@ Reemplaza el plan completo del trabajo. Requiere el permiso `engineer` (si no, 4
 - La app no cambia `sketch.image` ni `aspect_ratio`: reenvía los que recibió. La imagen se sube desde la web.
 - Respuesta: el plan tal como quedó, con el mismo formato.
 - 422 si algún renglón o pin trae el texto vacío, o una cantidad menor o igual a cero.
-- Después de guardar, la app vuelve a pedir `GET /api/my-day` para que todos los dispositivos vean el plan nuevo.
-
-## Avisos
-
-### GET /api/notifications
-Los avisos del usuario, de los más nuevos a los más viejos (la app los reordena de todos modos). Necesita señal: **no pasa por la cola**. Las notificaciones push (paso 7) avisan que hay uno nuevo, y esta lista es la fuente.
-```json
-{ "notifications": [{
-  "id": 5, "type": "job_returned",
-  "title": "Regresaron un trabajo",
-  "body": "TEL-2610-021 (Clínica Santa Fe): falta la foto del grabador grabando.",
-  "created_at": "2026-10-24T14:05:00Z",
-  "read": false, "visit_id": null } ] }
-```
-- `type`: `route_changed` · `job_returned` · `job_validated` · `plan_updated`. Cualquier otro valor la app lo muestra igual, con un ícono genérico.
-- `title` y `body` ya vienen escritos por el servidor, listos para mostrar.
-- `visit_id` es la visita a la que se refiere el aviso, o `null`.
-- Se recomienda limitar la lista a un periodo razonable (por ejemplo, los últimos 30 días).
-
-### POST /api/notifications/read
-Marca avisos como leídos. Entrada: `{ "ids": [5, 4] }`. Respuesta: `{ "updated": 2 }`. Un id que no existe o que ya estaba leído se ignora.
-
-## Sesión expirada
-Cualquier ruta que responda 401 hace que la app salga a la pantalla de login con el aviso "Tu sesión expiró". La cola de acciones no se borra: se manda cuando **el mismo usuario** vuelva a entrar (`user.id` igual al de la sesión que expiró). Si entra otra cuenta, la app rechaza esa sesión.
-
-## Cambiar la contraseña
-
-### POST /api/password
-Cambia la contraseña del usuario con sesión. Necesita señal: **no pasa por la cola**. No lo hace administración.
-```json
-{ "current_password": "…", "new_password": "…" }
-```
-- Respuesta: 204 (sin cuerpo).
-- 422 con `code: "wrong_password"` si la actual no es correcta. La app lo muestra como "La contraseña actual no es correcta".
-- 422 con `code: "weak_password"` si la nueva no cumple las reglas (largo mínimo `password_min_length` de `/api/settings`, y distinta de la actual). La app ya revisa esto antes de enviar, pero el servidor es quien decide.
-- Después de cambiarla, la sesión actual sigue valiendo; las demás sesiones del usuario pueden invalidarse (responderán 401).
+- Después de guardar, la app vuelve a pedir `GET /api/v1/my-day` para que todos los dispositivos vean el plan nuevo.
 
 ## Rutas (jefe de ruta)
 
 Requieren el permiso `dispatch` (si no, 403). Necesitan señal: **no pasan por la cola**. La app arma el tablero con cuatro lecturas (decisions, today de hoy, today de mañana y unassigned) y puede crear y mover visitas (ver más abajo).
 
-### GET /api/dispatch/decisions
+### GET /api/v1/dispatch/decisions
 Lo que requiere la decisión del jefe. El servidor escribe el título y el detalle.
 ```json
 { "decisions": [{
@@ -326,7 +360,7 @@ Lo que requiere la decisión del jefe. El servidor escribe el título y el detal
 ```
 - `kind`: `urgent` · `blocked` · `continue_proposed` · `returned` · `route_delay` · `out_of_order`. La app lee un valor desconocido como "otro" y lo muestra igual. Las urgencias van arriba; el resto, de lo más nuevo a lo más viejo.
 
-### GET /api/dispatch/today?date=YYYY-MM-DD
+### GET /api/v1/dispatch/today?date=YYYY-MM-DD
 Las rutas de todos los técnicos en un día (sin `date`, hoy; "Mañana" usa el día siguiente).
 ```json
 { "technicians": [{
@@ -337,7 +371,7 @@ Las rutas de todos los técnicos en un día (sin `date`, hoy; "Mañana" usa el d
 ```
 - `visits` va en el orden que decidió el técnico. `status` y `result` son los de `my-day`. La app calcula el estado del técnico ("En sitio en…", "En camino a…", "Libre") con sus visitas.
 
-### GET /api/dispatch/unassigned
+### GET /api/v1/dispatch/unassigned
 Trabajos aprobados sin visita, con el semáforo.
 ```json
 { "unassigned": [{
@@ -350,35 +384,19 @@ Trabajos aprobados sin visita, con el semáforo.
 - `lights`: cinco luces con valor `ok` · `warning` · `blocked`. Una luz que falta o un valor desconocido se lee como `warning`.
 - `can_schedule`: si el trabajo ya se puede programar (por ejemplo, un anticipo en `blocked` no deja). Si no viene, la app solo lo bloquea cuando alguna luz está en `blocked`.
 
-### Recuperar la contraseña (sin sesión)
-
-No llevan `Authorization`. Tampoco pasan por la cola.
-
-**POST /api/password/forgot** — `{ "login": "pedro" }` (usuario o teléfono). El servidor manda un código al teléfono registrado. **Siempre responde igual**, exista o no el usuario, para no revelar quién tiene cuenta.
-```json
-{ "code_length": 6, "password_min_length": 8 }
-```
-- La app usa estos dos números para validar lo que se escribe (no los escribe fijos). El código vence a los pocos minutos y hay que limitar los intentos por usuario y por teléfono.
-- "Reenviar código" vuelve a llamar esta ruta.
-
-**POST /api/password/reset** — `{ "login": "pedro", "code": "123456", "new_password": "…" }`
-- 204 si todo está bien. El servidor invalida el código y las sesiones abiertas del usuario.
-- 422 con `code: "invalid_reset_code"` si el código no es correcto, ya venció o el usuario no existe (la misma respuesta en los tres casos). La app dice "El código no es correcto o ya venció" y deja pedir otro.
-- 422 con `code: "weak_password"` si la contraseña nueva no cumple las reglas.
-
 ### Crear y mover visitas
 Las dos acciones del jefe de ruta. Requieren el permiso `dispatch` y no pasan por la cola.
 
-**POST /api/visits** — programa un trabajo por asignar.
+**POST /api/v1/visits** — programa un trabajo por asignar.
 ```json
 { "job_id": 42, "date": "2026-10-30", "technician_id": 7, "companion_ids": [8, 9], "urgent": false }
 ```
 - `date` es solo el día (`YYYY-MM-DD`). `technician_id` es el responsable; no puede estar también en `companion_ids`.
 - El orden dentro de la ruta **no se manda**: lo elige el técnico.
-- `urgent: true` la mete en la ruta de hoy como urgencia y el técnico responsable recibe un aviso (`GET /api/notifications`).
+- `urgent: true` la mete en la ruta de hoy como urgencia y el técnico responsable recibe un aviso (`GET /api/v1/notifications`).
 - 201 con la visita creada. 409 si el trabajo ya no está pendiente (otra persona lo programó). 422 si el semáforo no lo permite (`can_schedule: false`) o la fecha ya pasó.
 
-**PATCH /api/visits/{id}** — mueve una visita a otro día y/o a otro técnico.
+**PATCH /api/v1/visits/{id}** — mueve una visita a otro día y/o a otro técnico.
 ```json
 { "date": "2026-10-31", "technician_id": 8 }
 ```
@@ -387,3 +405,19 @@ Las dos acciones del jefe de ruta. Requieren el permiso `dispatch` y no pasan po
 - Si la visita estaba confirmada con el cliente (`client_confirmed: true` en `dispatch/today`), el servidor avisa a administración para que le avise al cliente. La app solo lo informa al jefe.
 
 `dispatch/today` ahora trae por visita `client_confirmed` (bool), y las decisiones de tipo `urgent` traen `job_id`, para poder meter esa urgencia en una ruta.
+
+## Recuperar la contraseña desde la app
+
+No llevan `Authorization`. Tampoco pasan por la cola.
+
+**POST /api/v1/password/forgot** — `{ "login": "pedro" }` (usuario o teléfono). El servidor manda un código al teléfono registrado. **Siempre responde igual**, exista o no el usuario, para no revelar quién tiene cuenta.
+```json
+{ "code_length": 6, "password_min_length": 8 }
+```
+- La app usa estos dos números para validar lo que se escribe (no los escribe fijos). El código vence a los pocos minutos y hay que limitar los intentos por usuario y por teléfono.
+- "Reenviar código" vuelve a llamar esta ruta.
+
+**POST /api/v1/password/reset** — `{ "login": "pedro", "code": "123456", "new_password": "…" }`
+- 204 si todo está bien. El servidor invalida el código y las sesiones abiertas del usuario.
+- 422 con `code: "invalid_reset_code"` si el código no es correcto, ya venció o el usuario no existe (la misma respuesta en los tres casos). La app dice "El código no es correcto o ya venció" y deja pedir otro.
+- 422 con `code: "weak_password"` si la contraseña nueva no cumple las reglas.

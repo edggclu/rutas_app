@@ -33,7 +33,7 @@ La versión básica estará lista cuando un técnico y el jefe de ruta hagan tod
 
 ### 1.4 Alcance y estado actual
 
-El servidor de Telyser (Laravel) todavía no tiene la API para esta app, por lo que la versión actual funciona con **datos de prueba**. La app ya está construida para conectarse después sin reescribir las pantallas.
+La app funciona de dos formas: **conectada** al sistema de Telyser (Laravel) para el piloto, que cubre el día del técnico, o como **demostración** con datos de prueba. La dirección del sistema se da al compilar (ver el README). Lo que no es del piloto solo sale en la demostración.
 
 | Módulo | Estado |
 |---|---|
@@ -43,10 +43,10 @@ El servidor de Telyser (Laravel) todavía no tiene la API para esta app, por lo 
 | En sitio: fotos, extras y solicitudes para después | Implementado |
 | Garantía y cierre: terminar, “Sigo otro día”, “No pude seguir” | Implementado |
 | Funcionamiento sin señal (cola local y deshacer) | Implementado |
-| Plan del trabajo y “Por validar” (ingeniero) | Pendiente; diseñado en Figma |
-| Pantalla del jefe de ruta | Pendiente; diseñada en Figma |
+| Conexión con el sistema, envío de la cola, fotos, video y firma | Implementado (piloto) |
+| Avisos y cambio de contraseña con el sistema | Implementado (piloto) |
+| Plan con croquis, “Por validar”, “Mis trabajos” y “Rutas” | Solo en la demostración; con el sistema, después del piloto |
 | “Llegué” automático (geocerca) y notificaciones push | Pendiente |
-| Conexión con la API real y envío de la cola | Pendiente |
 
 ## 2. Usuarios, roles y permisos
 
@@ -58,7 +58,7 @@ Es **una sola app**: lo que ve cada persona depende de su rol y sus permisos.
 | + Ingeniero | agrega Por validar | Ingenieros |
 | + Coordina rutas | agrega Rutas | Jefe de ruta |
 
-Toño, jefe de ruta e ingeniero, tiene los tres y ve las cuatro pestañas. Administración, contabilidad y dirección usan la web interna y no esta app. Para las pruebas existen dos usuarios (con cualquier contraseña): `pedro`, técnico, y `tono`, técnico con los dos permisos. Las pestañas Rutas, Por validar y Avisos están diseñadas en el prototipo de Figma (40 pantallas) y se construirán en los pasos siguientes.
+Toño, jefe de ruta e ingeniero, tiene los tres y ve las cuatro pestañas. Administración, contabilidad y dirección usan la web interna y no esta app. Para la demostración existen dos usuarios (ver el README): `pedro`, técnico, y `tono`, técnico con los dos permisos. En el piloto solo salen Mi día y Avisos.
 
 *Figura 1. [Captura: pestañas de Toño con sus cuatro opciones]*
 
@@ -68,17 +68,21 @@ Cada sección describe qué hace la pantalla y qué reglas del negocio aplica. L
 
 ### 3.1 Inicio de sesión
 
-El técnico entra con usuario o teléfono y contraseña; el error se muestra en la misma pantalla. “¿Olvidaste tu contraseña?” explica que no hay recuperación automática y que debe contactar a Administración.
+El técnico entra con el correo y la contraseña de su cuenta de Telyser; si la cuenta tiene verificación en dos pasos, la app pide el código. El error se muestra en la misma pantalla. “¿Olvidaste tu contraseña?” abre la página web para recuperarla. La sesión queda guardada en el llavero del teléfono y caduca a los 30 días sin usarse.
+
+En la demostración se entra con los usuarios de prueba del README.
 
 *Figura 2. [Captura: pantalla de inicio de sesión]*
 
 ### 3.2 Mi día
 
-Muestra la ruta del día en el orden que puso el jefe. Cada tarjeta indica el lugar, el tipo de trabajo (instalación, correctivo o preventivo), si es urgente, la cobertura (garantía o póliza), el folio (TEL-AAMM-NNN), “Día N” en instalaciones de varios días y la hora de cita.
+Muestra las visitas del día: primero las que tienen hora, por su hora, y después las de “Durante el día”, por cercanía. El técnico puede elegir con cuál empezar. Cada tarjeta indica el lugar, el tipo de trabajo (instalación, correctivo o preventivo), si es urgente, la cobertura (garantía o póliza), el folio (TEL-AAMM-NNN), “Día N” en trabajos de varios días, y la hora de cita o “Durante el día”. Si solo acompaña, la tarjeta dice “Acompañante”.
 
 - El **estado del técnico** (En camino a…, En sitio en…, Libre) nunca lo marca nadie: se calcula del estado de sus visitas.
 - Las visitas hechas se atenúan y pasan al final.
 - Mientras todas estén por hacer, aparece “Preparar salida”.
+
+- Cuando hay algo por enviar, una línea lo dice: “Sin señal · Por enviar: 3 acciones”. Al tocarla se ve la lista, y si el sistema no aceptó algo, por qué.
 
 *Figura 3. [Captura: Mi día con las tres visitas]*
 
@@ -110,13 +114,13 @@ Al deslizar “Llegué”, la app lee la ubicación **una sola vez**, guarda la 
 
 Avisa a la oficina (una sola vez) y arranca una cuenta regresiva de **10 minutos más 1 minuto por kilómetro** desde el lugar anterior; esos valores vienen del servidor. La cuenta se calcula siempre desde la hora de llegada guardada, nunca con un temporizador en memoria: si el teléfono se bloquea, sigue bien.
 
-El técnico puede llamar o mandar WhatsApp al cliente y llamar a la oficina; cada toque queda registrado como intento. El deslizable **“No me atendieron”** se activa solo cuando se cumplen las tres condiciones: terminó la espera, intentó contactar al cliente y llamó a la oficina. Al deslizarlo, la visita queda hecha y la siguiente pasa a En camino.
+El técnico puede llamar o mandar WhatsApp al cliente y llamar a la oficina; cada toque queda registrado como intento. El deslizable **“No me atendieron”** se activa solo cuando se cumplen las tres condiciones: terminó la espera, intentó contactar al cliente y llamó a la oficina. Al deslizarlo, la visita se cierra como Sin atender y la orden vuelve a Administración para programarla otra vez.
 
 *Figura 8. [Captura: pantalla “No me abren” con la cuenta regresiva y los tres requisitos]*
 
 ### 3.8 En sitio
 
-Pantalla de trabajo durante la visita: hora de llegada, acompañantes, fotos de avance, botones de extras y solicitudes, la tarjeta de garantía (si aplica) y la barra de cierre. Las fotos se copian a una carpeta propia de la app y quedan pendientes de subir (reloj ámbar; nube verde cuando se suban). Solo el técnico **responsable** ve los botones de cierre; un acompañante solo sube fotos.
+Pantalla de trabajo durante la visita: hora de llegada, acompañantes, fotos de avance, botones de extras y solicitudes, la tarjeta de garantía (si aplica) y la barra de cierre. Las fotos se copian a una carpeta propia de la app y quedan pendientes de subir (reloj ámbar; nube verde cuando se suban). Solo el técnico **responsable** ve los botones de cierre. Quien acompaña sube fotos, deja notas y marca **Me retiro**.
 
 *Figura 9. [Captura: En sitio con fotos, extras y solicitudes]*
 
@@ -132,7 +136,7 @@ Un **extra** es algo que no estaba en el trabajo y se hizo en la visita. Al guar
 | Va a retrasar las siguientes visitas | Se registra y se avisa al jefe de ruta |
 | Cable, canaleta o tubo | Se anota igual; el servidor lo marca como absorbido por Telyser |
 
-Una **solicitud para después** es algo que el cliente pidió y no se puede hacer en esa visita; lleva descripción, quién la pidió y fotos, y administración la cotiza como trabajo nuevo. Al elegir un producto del catálogo se muestra su precio aproximado.
+Una **solicitud para después** es algo que el cliente pidió y no se puede hacer en esa visita; lleva descripción, quién la pidió y fotos, y administración la cotiza como trabajo nuevo. Los productos se buscan en el catálogo **sin precio**; sin señal, el técnico escribe el nombre y Administración le pone el producto y el precio.
 
 *Figura 10. [Captura: formulario “Agregar extra”]*
 
@@ -146,7 +150,7 @@ En una visita de garantía el técnico documenta y **no le promete nada al clien
 
 ### 3.11 Cierre de la visita
 
-- **Terminé el trabajo.** Si hubo extras, se muestra su lista y el contacto autorizado los confirma escribiendo su nombre. Sin extras, cierra directo.
+- **Terminé el trabajo.** Pide solo lo que ese tipo de trabajo necesita: la foto de cómo quedó, el nombre de quien recibe o su firma con el dedo, el material usado y, si hubo extras, quién los confirma. Si no hay nada que pedir, cierra directo. Con **No hay quien reciba** se cierra sin nombre ni firma, y la orden lo dice.
 - **No lo terminé** pregunta qué pasó:
   - **Sigo otro día:** material usado (la lista viene llena y se ajusta con + y −), qué se queda en el sitio, qué falta (obligatorio, para que otro técnico pueda continuar) y, si se tendió cable, un video del cableado antes de que lo tapen.
   - **No pude seguir:** algo lo detuvo y alguien debe resolverlo. Elige un motivo y escribe una nota. Elegir el motivo ya avisa a quien corresponde, sin mensajes aparte.
@@ -174,7 +178,7 @@ Por qué hay dos caminos: en “Sigo otro día” nadie tiene que hacer nada; en
 
 ### 3.12 Funcionamiento sin señal
 
-El técnico puede estar en una villa sin datos. Por eso la ruta del día queda guardada en el teléfono y **todo lo que hace se guarda primero en el teléfono**, con un identificador único y la hora real en que pasó, y se enviará en orden cuando haya señal. Si cierra la app o se apaga el teléfono, no se pierde nada, y el estado de las visitas se recalcula al volver a abrirla. En esta versión el envío al servidor aún no existe (ver sección 6).
+El técnico puede estar en una villa sin datos. Por eso la ruta del día queda guardada en el teléfono y **todo lo que hace se guarda primero en el teléfono**, con un identificador único y la hora real en que pasó, y se envía en orden cuando hay señal, con la app abierta. Si cierra la app o se apaga el teléfono, no se pierde nada, y el estado de las visitas se recalcula al volver a abrirla. Repetir un envío no duplica nada: el sistema reconoce el identificador. Los videos esperan Wi-Fi.
 
 ## 4. Diseño de la base de datos
 
@@ -218,20 +222,22 @@ El servidor de Telyser (el CRM en Laravel) es la **fuente de verdad** de cliente
 | visit_id | Visita a la que pertenece |
 | occurred_at_utc, tz | Hora real en que pasó y zona horaria |
 | payload_json | Datos de la acción |
-| state | grace · pending · sending · failed |
+| state | grace · pending · sending · failed · sent · rejected |
 | grace_until_utc | Fin de los segundos para deshacer |
 | attempts, last_error | Reintentos y último error |
 
-**media_queue**: fotos y videos pendientes de subir.
+**media_queue**: fotos, videos y firmas.
 
 | Columna | Descripción |
 |---|---|
 | uuid (clave primaria) | Identificador del archivo |
 | visit_id | Visita |
-| kind | progress · warranty · warranty_serial · damage · request · cabling_video |
+| kind | progress · final · signature · warranty · warranty_serial · damage · request · cabling_video |
 | local_path | Dónde quedó guardado en el teléfono |
 | wifi_only | Los videos esperan Wi-Fi |
 | state, created_at_utc | Estado de subida y hora en que se tomó |
+| event_uuid | La acción a la que pertenece (por ejemplo, una solicitud) |
+| attempts, last_error | Reintentos y último error |
 
 Las relaciones por `visit_id` son lógicas: Drift no declara llaves foráneas en este esquema, así que la base no impide guardar un `visit_id` que no exista en `cached_visits`.
 
@@ -240,7 +246,9 @@ Las relaciones por `visit_id` son lógicas: Drift no declara llaves foráneas en
 1. **grace**: se guardó y hay 10 segundos para deshacer; todavía no se puede enviar. Deshacer es borrar la fila.
 2. **pending**: pasó el tiempo y está lista para enviarse.
 3. **sending**: va en camino al servidor.
-4. **failed**: falló y se reintenta.
+4. **sent**: el sistema la registró. Se borra del teléfono a los 7 días.
+5. **failed**: falló el envío y se reintenta solo.
+6. **rejected**: el sistema no la aceptó. No se vuelve a mandar: el técnico ve el motivo.
 
 La cola respeta el orden: si una acción sigue en gracia, las que vienen después no se envían antes. Si el teléfono reintenta algo que sí había llegado, el servidor lo ignora por su `uuid`.
 
@@ -264,7 +272,7 @@ Las reglas que pueden cambiar por decisión de la empresa no están escritas en 
 
 | Tipo | Cuándo | ¿Cambia el estado? |
 |---|---|---|
-| departure_confirmed | Confirma la salida | Primera visita: En camino |
+| departure_confirmed | Sale a una visita | En camino |
 | missing_items | Marca lo que le falta al salir | No |
 | arrived | Marca Llegué | En sitio |
 | no_answer_reported | Toca “No me abren” | No |
@@ -278,6 +286,9 @@ Las reglas que pueden cambiar por decisión de la empresa no están escritas en 
 | request_added | Solicitud para después | No |
 | route_delay_reported | Un extra retrasa las visitas | No |
 | warranty_documented | Documenta la garantía | No (habilita terminar) |
+| items_obtained | Ya consiguió lo que le faltaba | No |
+| left_site | Quien acompaña se retira | No |
+| note_added | Agrega una nota a una visita cerrada | No |
 | help_requested | Pide ayuda al ingeniero | No |
 
 Las horas se guardan en UTC y se muestran en hora del centro de México.
@@ -286,7 +297,7 @@ Las horas se guardan en UTC y se muestran en hora del centro de México.
 
 ### 5.1 Visión general
 
-App nativa para Android escrita en **Flutter (Dart)**. Usa **Riverpod** para el estado, **Drift/SQLite** para la base local, `geolocator` para la ubicación, `image_picker` para fotos y video y `url_launcher` para abrir Maps, el teléfono y WhatsApp. El servidor será el Laravel de Telyser, con una API JSON.
+App nativa para Android escrita en **Flutter (Dart)**. Usa **Riverpod** para el estado, **Drift/SQLite** para la base local, `geolocator` para la ubicación, `image_picker` para fotos y video y `url_launcher` para abrir Maps, el teléfono y WhatsApp. El servidor es el sistema de Telyser (Laravel), con una API JSON.
 
 ### 5.2 ¿Es MVC?
 
@@ -310,7 +321,7 @@ Las dependencias solo van hacia adentro: pantallas → providers → acciones �
 |---|---|---|
 | `domain/` | Modelos, eventos y reglas en Dart puro | Flutter, Drift ni otra capa |
 | `application/` | Qué pasa cuando el técnico hace algo, una clase por área | Pantallas, Flutter, providers |
-| `data/` | Drift, repositorios (de prueba hoy, API mañana) | Pantallas, providers, application |
+| `data/` | Drift, repositorios (de la API y de prueba) | Pantallas, providers, application |
 | `providers/` | Conecta todo con Riverpod, un archivo por tema | — |
 | `features/` | Pantallas y sus widgets | Drift ni `data/` |
 | `core/` | Widgets y utilidades genéricas | El negocio |
@@ -350,14 +361,13 @@ Al crecer, el código se refactorizó en pasos pequeños, cada uno con las prueb
 
 | Paso | Qué falta |
 |---|---|
-| 5 | Plan del trabajo (con croquis y pines) y “Por validar” del ingeniero: validar, regresar con nota y dictamen de causa |
-| 6 | Pantalla del jefe de ruta: decisiones, “Hoy”, “Por asignar”, crear y mover visitas |
-| 7 | “Llegué” automático con geocerca y notificaciones push |
-| 8 | API real de Laravel, envío de la cola y subida de fotos, y pruebas sin señal en campo |
+| Antes del piloto | Compilar y probar en un Android de verdad (cámara, GPS, llavero, firma); identificador y llave definitivos de la app |
+| Después del piloto | Con el sistema real: “Por validar”, “Mis trabajos”, el plan con croquis y “Rutas” |
+| Después del piloto | “Llegué” automático con geocerca, notificaciones push y envío con la app cerrada |
 
-También faltan: la pantalla de permisos, avisos, “Mis trabajos”, notas de voz y la autorización de administración por saldo vencido (necesita servidor).
+También faltan las notas de voz y la autorización de administración por saldo vencido.
 
-**Preguntas abiertas para la empresa:** qué más capturar en la garantía; cómo expresar el cable si el catálogo solo maneja pieza y servicio; si la espera por saldo vencido son 5 o 15 minutos (el documento de requisitos dice ambos); si el técnico necesita buscar productos y precios sin señal; y si hay un mínimo de fotos por tipo de trabajo.
+**Preguntas abiertas para la empresa:** qué más capturar en la garantía; cómo expresar el cable si el catálogo solo maneja pieza y servicio; si la espera por saldo vencido son 5 o 15 minutos (el documento de requisitos dice ambos); si el técnico necesita buscar productos sin señal; y si hay un mínimo de fotos por tipo de trabajo.
 
 ## Anexo A. Lista de capturas
 

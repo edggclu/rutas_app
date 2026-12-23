@@ -1,15 +1,17 @@
 # Telyser · App de campo (Flutter)
 
-App Android para técnicos e ingenieros de campo de Telyser (cámaras, alarmas, redes). Funciona completa con datos de prueba; la API real (Laravel) está pendiente.
+App Android para técnicos e ingenieros de campo de Telyser (cámaras, alarmas, redes). Corre de dos formas: **conectada** al sistema de Telyser (el piloto: el día del técnico) o como **demostración**, completa y con datos de prueba.
 
-**Qué hace hoy:** login y cambio de contraseña, Mi día con mapa y ruta por el vecino más cercano, salida con lista de material, llegada, "No me abren", En sitio (fotos, extras, garantía), cierre (Terminé, Sigo otro día, No pude seguir), resumen de la visita cerrada, plan del trabajo con croquis, Mis trabajos (estado de lo que terminó), Avisos, Por validar del ingeniero y Rutas del jefe de ruta. Todo lo del técnico funciona sin señal y se manda en una cola.
+**Qué hace hoy:** login y cambio de contraseña, Mi día ordenado por la hora de la cita, con mapa, salida con lista de material, llegada, "No me abren", En sitio (fotos, extras, garantía), cierre (Terminé con foto, nombre o firma, Sigo otro día, No pude seguir), resumen de la visita cerrada, plan del trabajo con croquis, Mis trabajos (estado de lo que terminó), Avisos, Por validar del ingeniero y Rutas del jefe de ruta. Todo lo del técnico funciona sin señal: se guarda en una cola y se manda solo, sin duplicarse, cuando vuelve.
+
+**En el piloto** solo se usa lo del técnico: Mi día y Avisos. Por validar, Mis trabajos, el plan con croquis y Rutas siguen en la demostración, para después.
 
 ## Índice
 1. [Cómo arrancar](#cómo-arrancar)
-2. [Modo demo](#modo-demo)
+2. [Conectada o demostración](#conectada-o-demostración)
 3. [Arquitectura](#arquitectura)
 4. [Base de datos local](#base-de-datos-local-drift--sqlite)
-5. [Cómo se mapea `GET /api/my-day`](#cómo-se-mapea-get-apimy-day)
+5. [Cómo se mapea `GET /my-day`](#cómo-se-mapea-get-my-day)
 6. [Cómo funciona una acción del técnico](#cómo-funciona-una-acción-del-técnico)
 7. [Módulos](#módulos)
 8. [Cómo agregar cosas](#cómo-agregar-cosas)
@@ -23,18 +25,31 @@ App Android para técnicos e ingenieros de campo de Telyser (cámaras, alarmas, 
 
 Después de cambiar una tabla de Drift: `dart run build_runner build --delete-conflicting-outputs`.
 
-Usuarios de prueba:
+Usuarios de la demostración:
 - `pedro` / `pedro123`: técnico. Pestañas Mi día, Mis trabajos y Avisos.
 - `tono` / `tono123`: técnico + ingeniero + coordina rutas. Pestañas Mi día, Mis trabajos, Rutas, Por validar y Avisos.
 
 El contrato con el servidor está en `docs/contrato_api.md`.
 
-## Modo demo
+## Conectada o demostración
 
-Con `kDemoMode = true`:
+Se elige **al compilar**, con `API_URL`:
+
+```
+flutter run                                                      # demostración, con assets/mock
+flutter run --dart-define=API_URL=http://192.168.1.50:8000       # contra una computadora de tu red
+flutter build apk --dart-define=API_URL=https://tu-servidor      # la que se instala en los teléfonos
+```
+
+- Va solo la dirección, sin `/api/v1`.
+- Sin `https` la app solo acepta una computadora de la red local: por esa conexión viajan la contraseña y los datos de los clientes. En el emulador de Android, tu computadora es `10.0.2.2`.
+- `lib/domain/models/app_config.dart` lee la dirección y `providers/infra_providers.dart` decide qué repositorio se usa: el de la API (`data/api/`) o el de prueba (`data/mock/`).
+
+En la **demostración**:
 - La espera de "No me abren" es de 1 minuto (`wait_base_min: 1`, `wait_per_km_min: 0`).
 - El repositorio de prueba pone la fecha de hoy a la ruta.
-- El menú ⋮ de Mi día ofrece **Cambiar contraseña**, **Cerrar sesión**, **Reiniciar datos de demo** (borra la cola y las fotos) y **Simular sesión expirada**. Una contraseña cambiada vive en memoria: al cerrar la app por completo vuelve la original.
+- Nada se envía: la cola se queda en el teléfono.
+- El menú ⋮ de Mi día agrega **Reiniciar datos de demo** (borra la cola y las fotos) y **Simular sesión expirada**. Una contraseña cambiada vive en memoria: al cerrar la app por completo vuelve la original.
 
 "Reiniciar datos de demo" **no** restaura la lista de Por validar: esa vive en memoria del repositorio de prueba y vuelve a su estado inicial al cerrar la app por completo.
 
@@ -53,7 +68,7 @@ core/         widgets y utilidades genéricas, sin reglas del negocio
 |---|---|---|
 | `domain/` | Modelos, eventos y reglas en Dart puro | Flutter, Drift, `dart:io`, ni ninguna otra capa |
 | `application/` | Qué pasa cuando alguien hace algo (una clase por área) | Flutter, pantallas, providers |
-| `data/` | Drift, repositorios (de prueba hoy, API mañana), ubicación | Pantallas |
+| `data/` | Drift, repositorios (`api/` y `mock/`), llavero, ubicación | Pantallas |
 | `providers/` | Conecta todo con Riverpod, un archivo por tema | — |
 | `features/` | Pantallas y sus widgets | — |
 | `core/` | Widgets compartidos, formato, tema, lanzadores | Reglas del negocio |
@@ -64,7 +79,7 @@ core/         widgets y utilidades genéricas, sin reglas del negocio
 - **Las pantallas nunca cambian el estado directamente.** Solo encolan eventos.
 - **Flujo en un solo sentido:** pantallas → providers → application → domain. `data` implementa los contratos que define el dominio.
 - **Cada evento lleva un UUID** generado en el teléfono, para que reintentar el envío no duplique nada.
-- **Nada configurable va fijo en el código:** los parámetros (segundos para deshacer, radio de llegada, espera, etc.) vienen del servidor (`/api/settings`) y se guardan localmente.
+- **Nada configurable va fijo en el código:** los parámetros (segundos para deshacer, radio de llegada, espera, etc.) vienen del servidor (`GET /settings`) y se guardan localmente.
 - **Lectura tolerante:** un tipo de evento que la app no conoce se lee como `UnknownEvent` y no la rompe.
 - **Lo que necesita señal no pasa por la cola.** Validar, regresar y dictaminar (ingeniero) van directo al servidor.
 
@@ -119,7 +134,7 @@ erDiagram
         datetime occurred_at_utc "hora en que pasó"
         string tz "America/Mexico_City"
         string payload_json "default {}"
-        string state "grace | pending | sending | failed"
+        string state "grace | pending | sending | failed | sent | rejected"
         datetime grace_until_utc "nullable, fin de los segundos para deshacer"
         int attempts "default 0"
         string last_error "nullable"
@@ -128,30 +143,35 @@ erDiagram
     MEDIA_QUEUE {
         string uuid PK
         int visit_id FK
-        string kind "progress | warranty | warranty_serial | damage | request | cabling_video"
+        string kind "progress | final | signature | warranty | ..."
         string local_path
         bool wifi_only "default false"
-        string state "default pending"
+        string state "pending | failed | sent | rejected"
         datetime created_at_utc
+        string event_uuid "nullable, la acción a la que pertenece"
+        int attempts "default 0"
+        string last_error "nullable"
     }
 ```
 
 | Tabla | Para qué sirve |
 |---|---|
-| `settings_kv` | Parámetros de `/api/settings`. Sin señal se leen de aquí |
+| `settings_kv` | Parámetros de `GET /settings`. Sin señal se leen de aquí |
 | `cached_visits` | Ruta del día descargada, para verla sin señal |
 | `outbox_events` | Cola de acciones por enviar, en orden (`seq`) y con `uuid` para evitar duplicados |
 | `media_queue` | Fotos y videos pendientes de subir |
 
-**Estados de `outbox_events.state`:** `grace` (segundos para deshacer, no enviable) → `pending` → `sending` → `failed` (se reintenta). Deshacer borra la fila.
+**Estados de `outbox_events.state`:** `grace` (segundos para deshacer, no enviable) → `pending` → `sending` → `sent`. Si falla el envío queda `failed` y se reintenta; si el sistema no la acepta queda `rejected` y no se vuelve a mandar. Deshacer borra la fila. Lo enviado se guarda 7 días, porque de ahí sale el resumen de una visita cerrada.
+
+**Versión 2 de la base:** `media_queue` ganó `event_uuid`, `attempts` y `last_error`. La migración está en `app_database.dart` y la vigila `database_migration_test`.
 
 **Notas:**
 - Las relaciones por `visit_id` son lógicas. Drift no declara llaves foráneas reales en este esquema, así que la base no impide guardar un `visit_id` que no exista en `cached_visits`.
 - `settings_kv` no se relaciona con las demás tablas.
-- `media_queue` y `outbox_events` no se relacionan entre sí: las fotos y videos se suben por su propio camino (`POST /api/visits/{id}/media`).
+- Las fotos, los videos y la firma se suben aparte (`POST /visits/{id}/media`), después de las acciones. `event_uuid` dice a qué acción pertenece un archivo, si aplica.
 - Las fotos se copian a `<documentos de la app>/media/visit_<id>/<uuid>.jpg`. La carpeta de la cámara es temporal y Android puede borrarla, por eso se copia.
 
-## Cómo se mapea `GET /api/my-day`
+## Cómo se mapea `GET /my-day`
 
 Contrato completo en `docs/contrato_api.md`. Ejemplo real en `assets/mock/my_day.json`.
 
@@ -159,7 +179,7 @@ Contrato completo en `docs/contrato_api.md`. Ejemplo real en `assets/mock/my_day
 
 ```mermaid
 flowchart LR
-    A["Servidor Laravel<br/>GET /api/my-day"] -->|JSON| B["VisitRepository.myDay()"]
+    A["Servidor Laravel<br/>GET /my-day"] -->|JSON| B["VisitRepository.myDay()"]
     B -->|"fromJson (a mano)"| C["Modelos Dart<br/>DayRoute > Visit"]
     B -->|"guarda"| E[("cached_visits<br/>json + columnas")]
     E -->|"sin señal"| B
@@ -167,7 +187,7 @@ flowchart LR
     F[("outbox_events")] -->|"estado = JSON + cola"| D
 ```
 
-Hoy el repositorio de prueba lee el JSON de `assets/mock/` en lugar del servidor. Lo demás (guardar la ruta, leerla sin señal y combinarla con la cola) ya funciona.
+En la demostración, el repositorio de prueba lee el JSON de `assets/mock/` en lugar del servidor. Lo demás es igual.
 
 ### Estructura del JSON y su modelo Dart
 
@@ -208,12 +228,12 @@ Los modelos se parsean a mano con `fromJson`, con lectores tolerantes (`readStri
 | `visits[]` | `DayRoute.visits` | Se ordena por `order` al parsear |
 | `visits[].status` | `Visit.status` (`VisitStatus`) | `pending`, `en_route`, `on_site`, `done`. Un valor desconocido cae en `pending` |
 | `visits[].result` | `Visit.result` (`VisitResult?`) | `finished`, `continue`, `blocked`, `no_answer`. Nulo si no está `done` |
-| `scheduled_at`, `arrived_at` | `scheduledAt`, `arrivedAt` | Se convierten a UTC. Se muestran en America/Mexico_City con `formatClock` |
+| `scheduled_at`, `arrived_at` | `scheduledAt`, `arrivedAt` | Se convierten a UTC. Se muestran en America/Mexico_City con `formatClock`. Sin `scheduled_at`, "Durante el día" |
 | `day_number` | `dayNumber` | "Día N" sin total |
 | `responsible` | `responsible` | `false` = acompañante |
 | `companions[]` | `List<Person>` | |
 | `km_from_previous` | `kmFromPrevious` | Alimenta la espera de "No me abren" |
-| `visits[].order` | `Visit.order` | Ya no define el orden de la ruta: la app lo calcula. Solo sirve de respaldo |
+| `visits[].order` | `Visit.order` | Respaldo. La app ordena por la hora de la cita; las que no tienen hora, por cercanía |
 | `client.tier` | `Client.tier` (`ClientTier?`) | `A`, `B` o `C`; nulo si no viene |
 | `client` | `Client` | `overdue` es solo sí/no, nunca montos |
 | `place` | `Place` | `lat`, `lng` y `estimated_km_from_office` pueden ser nulos |
@@ -221,6 +241,8 @@ Los modelos se parsean a mano con `fromJson`, con lectores tolerantes (`readStri
 | `job.type` | `Job.type` (`JobType`) | `installation`, `corrective`, `preventive` |
 | `job.priority` | `Job.priority` (`Priority`) | `normal`, `urgent` |
 | `job.coverage` | `Job.coverage` (`Coverage`) | `paid`, `warranty`, `policy` |
+| `job.conformity` | `Job.conformity` (`Conformity`) | `signature`, `name` o `none`: qué se le pide a quien recibe |
+| `job.requires_final_photo` | `Job.requiresFinalPhoto` | Si hace falta la foto de cómo quedó |
 | `job.engineer` | `Job.engineer` (`Person?`) | Para abrir WhatsApp con el ingeniero a cargo |
 | `job.plan_summary`, `warranty_guide` | `planSummary`, `warrantyGuide` | Texto o nulo |
 | `job.plan` | `Job.plan` (`Plan?`) | Notas, material, herramienta y croquis con pines. Nulo si todavía no hay |
@@ -267,7 +289,7 @@ sequenceDiagram
         O-->>S: emite otra vez
         S-->>UI: visita 1 vuelve a Por hacer
     else pasan los segundos
-        Note over O: sigue en grace. El enviador (paso 8) llama releaseExpired(), las pasa a pending y las manda en orden
+        Note over O: SyncScheduler despierta al terminar el tiempo: releaseExpired() las pasa a pending y SyncService las manda en orden
     end
 ```
 
@@ -406,10 +428,10 @@ flowchart TD
 
 ```mermaid
 flowchart TD
-    A["En sitio"] -->|"desliza Terminé"| B{"¿hubo extras?"}
+    A["En sitio"] -->|"desliza Terminé"| B{"finishNeedsForm:<br/>¿hay algo que pedir?"}
     B -->|"no"| E["finished"]
-    B -->|"sí"| C["Hoja: el contacto escribe su nombre"]
-    C -->|"confirma"| E
+    B -->|"sí"| C["Terminé: extras, foto final,<br/>nombre o firma, material usado"]
+    C -->|"FinishForm.missing == null"| E
     C -->|"cancela"| A
     A -->|"desliza No lo terminé"| D{"¿qué pasó?"}
     D -->|"Sigo otro día"| F["continue_tomorrow<br/>(material, qué falta, video si hubo cable)"]
@@ -421,13 +443,18 @@ flowchart TD
 | Archivo | Qué hace |
 |---|---|
 | `features/site/warranty_*.dart` | Tarjeta y pantalla del bloque de garantía (G1 y G1b) |
-| `features/closing/finish_sheet.dart` | C6: confirmación de extras |
+| `features/closing/finish_screen.dart` | C6: Terminé. Pide solo lo que el trabajo necesita: extras, foto final, nombre o firma, y material usado |
+| `features/closing/signature_screen.dart`, `core/widgets/signature_pad.dart` | La firma: se dibuja con el dedo y se guarda como imagen |
 | `features/closing/not_finished_sheet.dart` | C7: elegir entre las dos opciones |
 | `features/closing/continue_screen.dart` | C7a: Sigo otro día |
 | `features/closing/blocked_screen.dart` | C7b: No pude seguir (6 motivos, nota obligatoria, casos especiales de accidente y daño) |
 | `core/widgets/choice_group.dart` | Grupo de chips compartido |
 
-Reglas en `domain/`: `canSaveWarranty`, `canContinueTomorrow`, `canSendBlocked`.
+Reglas en `domain/rules/closing.dart`: `finishNeedsForm`, `FinishForm.missing` (qué falta, en el orden en que se pide), `canSaveWarranty`, `canContinueTomorrow`, `canSendBlocked`.
+
+Qué se pide sale del tipo de servicio (`conformity` y `requires_final_photo`). Con **No hay quien reciba** se cierra sin nombre ni firma, y la orden lo dice.
+
+**Quien acompaña** no cierra: ve `features/my_day/companion_bar.dart` con **Me retiro** (`left_site`), y sigue pudiendo tomar fotos y dejar notas.
 
 ### Plan del trabajo (D1)
 
@@ -462,7 +489,7 @@ El ingeniero revisa los trabajos terminados por otros técnicos y los valida, lo
 
 ```mermaid
 flowchart TD
-    A["Lista: GET /api/review"] --> B["Detalle: notas, fotos, extras, plan"]
+    A["Lista: GET /review"] --> B["Detalle: notas, fotos, extras, plan"]
     B -->|"Validar"| C{"canValidate"}
     C -->|"sí"| D["POST review: validated"]
     C -->|"garantía sin dictaminar"| E["Dictaminar causa"]
@@ -507,7 +534,34 @@ Cuando el servidor responde 401, el cliente HTTP llama `ref.read(sessionProvider
 | `providers/session_provider.dart` | `SessionNotifier.expire()` y `expiredUserProvider` (quién tenía la sesión) |
 | `features/auth/login_screen.dart` | Muestra el aviso cuando `expiredUserProvider` no es nulo |
 
-Todavía no hay cliente HTTP (paso 8), así que nada llama `expire()` por sí solo. En la demo, el menú ⋮ de Mi día tiene **Simular sesión expirada**.
+`ApiClient` lanza `SessionExpiredException` con cualquier 401 y `infra_providers` llama `expire()`. La sesión se guarda en el llavero del teléfono (`data/session_store.dart`): al abrir la app no hay que entrar otra vez. En la demostración, el menú ⋮ de Mi día tiene **Simular sesión expirada**.
+
+### Envío al sistema
+
+Todo lo que se hace entra a la cola y se manda solo, con la app abierta: al terminar los segundos para deshacer, al volver la señal y al volver a la app.
+
+```mermaid
+flowchart TD
+    A["Algo nuevo en la cola,<br/>volvió la señal o se abrió la app"] --> B["SyncScheduler"]
+    B --> C["SyncService.run()"]
+    C --> D["1. Acciones, en orden<br/>POST /events"]
+    D --> E["2. Fotos y firma<br/>POST /visits/{id}/media"]
+    E --> F["3. Videos, si hay Wi-Fi"]
+    F --> G["Se vuelve a pedir Mi día"]
+    D & E & F -->|"sin señal o falló"| H["Espera 5 s, 15 s, 1 min, 5 min"]
+    H --> B
+```
+
+| Regla | Dónde |
+|---|---|
+| Repetir no duplica: cada acción y cada archivo llevan un `uuid`. Si se pierde la respuesta, se manda otra vez y el sistema lo reconoce | `SyncService` |
+| Una acción en gracia detiene a las que siguen: el orden no cambia | `OutboxRepository.nextBatch` |
+| Lo que el sistema no acepta (`rejected`) no se reintenta: sale en **Por enviar** con su motivo | `SyncService`, `features/sync/sync_screen.dart` |
+| Los videos esperan Wi-Fi, salvo que el técnico toque "Enviar con mis datos" | `SyncService.run(videosWithMobileData:)` |
+| Una foto demasiado pesada (413) se reduce y se prueba una vez más | `data/local/media/photo_shrinker.dart` |
+| Mi día muestra una línea con lo pendiente ("Sin señal · Por enviar: 3 acciones") solo cuando hay algo | `features/sync/sync_banner.dart` |
+
+**Con la app cerrada no se envía nada:** al abrirla otra vez, sigue donde se quedó.
 
 ### Permiso de ubicación
 
@@ -522,7 +576,7 @@ La ubicación solo sirve para guardar las coordenadas al marcar "Llegué"; esa a
 
 ### Avisos
 
-Lista de lo que el servidor le dice al usuario: cambios de ruta, trabajos regresados o validados, planes nuevos. Los no leídos llevan el título en negritas y un punto rojo, y la pestaña muestra un punto si hay alguno. Tocar un aviso lo marca como leído; "Marcar todo" marca todos. No pasa por la cola. Un tipo de aviso que la app no conoce se muestra igual, con un ícono genérico. Las notificaciones push (paso 7) usarán esta misma lista.
+Lista de lo que el servidor le dice al usuario: cambios de ruta, trabajos regresados o validados, planes nuevos. Los no leídos llevan el título en negritas y un punto rojo, y la pestaña muestra un punto si hay alguno. Tocar un aviso lo marca como leído; "Marcar todo" marca todos. No pasa por la cola. Un tipo de aviso que la app no conoce se muestra igual, con un ícono genérico. Las notificaciones push, cuando existan, usarán esta misma lista.
 
 | Archivo | Qué hace |
 |---|---|
@@ -534,7 +588,7 @@ Lista de lo que el servidor le dice al usuario: cambios de ruta, trabajos regres
 
 ### Ruta del día y mapa
 
-El orden de la ruta **ya no viene del servidor** (`order` solo sirve de respaldo si falta una ubicación): lo calcula la app. Empieza en la oficina (parámetros `office_lat` y `office_lng`) con la visita más cercana, y de ahí va a la más cercana a esa (vecino más cercano). El técnico ve la ruta en un mapa grande (OpenStreetMap, necesita internet para los mosaicos; sin señal el mapa queda en blanco pero los puntos siguen ahí) con cada visita numerada: la siguiente parada va rellena en rojo y las demás en blanco con borde rojo. Abajo, la tarjeta **Siguiente parada** con cliente, dirección, distancia desde el punto anterior, tipo de cliente (A, B o C), la cita acordada y dos botones: **Iniciar navegación** (abre Maps o Waze) y **Detalle de visita**. Los números de la tarjeta (o los pines) cambian la parada que se mira.
+El orden lo calcula la app: **primero las visitas con hora, por su hora; después las de "Durante el día", por cercanía** (vecino más cercano, desde la última con hora o desde la oficina, con los parámetros `office_lat` y `office_lng`). `order` solo sirve de respaldo si falta una ubicación. El técnico ve la ruta en un mapa grande (OpenStreetMap, necesita internet para los mosaicos; sin señal el mapa queda en blanco pero los puntos siguen ahí) con cada visita numerada: la siguiente parada va rellena en rojo y las demás en blanco con borde rojo. Abajo, la tarjeta **Siguiente parada** con cliente, dirección, distancia desde el punto anterior, tipo de cliente (A, B o C), la cita acordada y dos botones: **Iniciar navegación** (abre Maps o Waze) y **Detalle de visita**. Los números de la tarjeta (o los pines) cambian la parada que se mira.
 
 - **Elegir con cuál empezar:** al mirar otra parada, el botón principal pasa a **Empezar por esta**. La ruta se rehace desde esa, con las demás por cercanía. "Volver a la ruta sugerida" deshace la elección.
 - **Por calles:** la línea del mapa sigue las calles y los km y los minutos de cada tramo son por calles, no en línea recta. La app se los pide a un servidor de rutas compatible con OSRM (`routing_base_url` en los parámetros del servidor). Mientras llega, sin señal o si la empresa no configuró uno, dibuja la línea recta punteada y usa la distancia recta. El **orden** de la ruta siempre se calcula con la distancia recta: es solo para comparar qué queda más cerca y no necesita internet. El servidor público de demostración de OSRM no es para producción: conviene uno propio.
@@ -565,14 +619,15 @@ Al tocar una visita cerrada se abre su **resumen**, solo lectura: cómo se cerr�
 | `domain/rules/visit_summary.dart` | `summarizeVisit` arma el resumen con las acciones guardadas en el teléfono, y `canAddNote` |
 | `features/visit_summary/` | La pantalla, `widgets/closing_card.dart` y `widgets/notes_section.dart` |
 
-El resumen sale de las acciones guardadas **en el teléfono**. Cuando exista el envío de la cola (paso 8) y se limpie lo ya enviado, el resumen de visitas viejas tendrá que venir del servidor.
+El resumen sale de las acciones guardadas **en el teléfono**, que se borran a los 7 días de enviadas. La historia completa está en la orden, en la web.
 
 ### Cuenta: contraseña
 
 Dos caminos, los dos sin pasar por administración y los dos con las mismas reglas de contraseña nueva (`domain/password_rules.dart`: no vacía, al menos `password_min_length` caracteres y escrita igual las dos veces):
 
 - **Con la sesión abierta**, menú ⋮ de Mi día → **Cambiar contraseña**: pide la actual y la nueva dos veces. Si la actual no es correcta, el servidor responde 422 y la pantalla lo dice.
-- **Sin sesión**, **¿Olvidaste tu contraseña?** en el login: se escribe el usuario o teléfono, el servidor manda un código al teléfono registrado y se escribe el código con la contraseña nueva. Siempre responde igual, exista o no el usuario, para no revelar quién tiene cuenta. El largo del código y el mínimo de la contraseña los manda el servidor con la respuesta. Un código malo o vencido se avisa y se puede pedir otro. Al terminar vuelve al login con el usuario escrito. En la demo el código es `123456`.
+- **Sin sesión, conectada al sistema**, **¿Olvidaste tu contraseña?** abre la página web, que manda el correo para cambiarla.
+- **Sin sesión, en la demostración**, se escribe el usuario o teléfono, el servidor manda un código al teléfono registrado y se escribe el código con la contraseña nueva. Siempre responde igual, exista o no el usuario, para no revelar quién tiene cuenta. El largo del código y el mínimo de la contraseña los manda el servidor con la respuesta. Un código malo o vencido se avisa y se puede pedir otro. Al terminar vuelve al login con el usuario escrito. En la demo el código es `123456`.
 
 Necesitan señal y no pasan por la cola.
 
@@ -676,9 +731,28 @@ Una pantalla que solo **compone** secciones; cada sección lee lo que necesita c
 | `account_test` | Cambiar y recuperar la contraseña: reglas, acciones y repositorio de prueba |
 | `unsaved_guard_test` | La pregunta de salir sin guardar |
 | `dispatch_test`, `dispatch_actions_test` | Rutas: el mock, decisiones, estado del técnico, semáforo, y programar y mover visitas |
+| `api_client_test`, `api_contract_test` | El cliente HTTP (acceso, errores, sin señal, archivos) y que la app lee lo que responde el sistema |
+| `sync_service_test`, `sync_scheduler_test`, `sync_provider_test` | El envío: orden, repetidos, rechazados, sin señal, videos y esperas |
+| `session_store_test`, `app_config_test`, `database_migration_test` | La sesión en el llavero, la dirección del servidor y el cambio de versión de la base |
+| `pilot_rules_test`, `pilot_screens_test` | Las reglas y las pantallas del piloto: orden por hora, acompañante, cierre con foto, nombre o firma |
 | `architecture_test` | Las 5 reglas de dependencias por capa |
+
+### Contra un sistema de verdad
+
+`test/live_server_test.dart` hace la prueba final del piloto: baja el día, hace tres visitas en modo avión, las manda al volver la señal, pierde la respuesta y las manda otra vez. No corre con `flutter test`; hace falta un sistema con **datos ficticios** y un técnico con tres visitas para hoy:
+
+```
+flutter test test/live_server_test.dart --dart-define=LIVE_API_URL=http://localhost:8000 \
+  --dart-define=LIVE_EMAIL=… --dart-define=LIVE_PASSWORD=…
+```
 
 ## Pendiente
 
-- **Paso 7:** "Llegué" automático por geocerca y notificaciones push (Firebase). La lista de Avisos ya existe; falta que las push la alimenten.
-- **Paso 8:** API real, envío de la cola, subida y compresión de fotos.
+Antes de instalarla en los teléfonos:
+- **Compilar y probar en un Android de verdad:** cámara, GPS, llavero y firma.
+- **Identificador y firma de la app:** `applicationId` sigue siendo de ejemplo (`com.example…`) y la versión final se firma con la llave de desarrollo.
+
+Después del piloto:
+- "Llegué" automático por geocerca y notificaciones push (Firebase). La lista de Avisos ya existe; falta que las push la alimenten.
+- Enviar con la app cerrada.
+- Por validar, Mis trabajos, el plan con croquis y Rutas con el sistema real (ver "Después del piloto" en el contrato).
